@@ -8,8 +8,14 @@ function StockReport() {
   const searchParams = useSearchParams();
   const [branches, setBranches] = useState<any[]>([]);
   const [selectedBranch, setSelectedBranch] = useState(searchParams.get('branch') || '');
-  const [date, setDate] = useState(searchParams.get('date') || new Date().toISOString().split('T')[0]);
+  const [date, setDate] = useState(searchParams.get('date') || '');
   const [stockData, setStockData] = useState<any[]>([]);
+
+  useEffect(() => {
+    if (!searchParams.get('date')) {
+      setDate(new Date().toISOString().split('T')[0]);
+    }
+  }, [searchParams]);
 
   useEffect(() => {
     async function loadBranches() {
@@ -23,7 +29,7 @@ function StockReport() {
   }, [selectedBranch]);
 
   useEffect(() => {
-    if (!selectedBranch) return;
+    if (!selectedBranch || !date) return;
     async function loadStock() {
       const { data } = await supabase
         .from('daily_stock')
@@ -101,4 +107,3 @@ export default function ViewStockPage() {
     </Suspense>
   );
 }
-
