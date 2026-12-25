@@ -8,6 +8,28 @@ export default function AuthGuard({ children }: { children: React.ReactNode }) {
   const pathname = usePathname();
   const [checking, setChecking] = useState(true);
   const [authenticated, setAuthenticated] = useState(false);
+  const [darkMode, setDarkMode] = useState(false);
+
+  useEffect(() => {
+    const savedTheme = localStorage.getItem('theme');
+    const prefersDark = window.matchMedia('(prefers-color-scheme: dark)').matches;
+    if (savedTheme === 'dark' || (!savedTheme && prefersDark)) {
+      document.documentElement.classList.add('dark');
+      setDarkMode(true);
+    }
+  }, []);
+
+  const toggleTheme = () => {
+    if (darkMode) {
+      document.documentElement.classList.remove('dark');
+      localStorage.setItem('theme', 'light');
+      setDarkMode(false);
+    } else {
+      document.documentElement.classList.add('dark');
+      localStorage.setItem('theme', 'dark');
+      setDarkMode(true);
+    }
+  };
 
   useEffect(() => {
     async function checkSession() {
@@ -37,7 +59,7 @@ export default function AuthGuard({ children }: { children: React.ReactNode }) {
 
   if (checking || !authenticated) {
     return (
-      <div className="min-h-screen flex items-center justify-center text-gray-500">
+      <div className="min-h-screen flex items-center justify-center text-gray-500 dark:text-gray-400">
         Checking authentication...
       </div>
     );
@@ -45,16 +67,24 @@ export default function AuthGuard({ children }: { children: React.ReactNode }) {
 
   return (
     <>
-      {pathname !== '/login' && (
-        <div className="max-w-2xl mx-auto pt-4 px-6 flex justify-end">
+      <div className="max-w-2xl mx-auto pt-4 px-6 flex justify-end items-center gap-4">
+        <button
+          onClick={toggleTheme}
+          type="button"
+          className="text-xs px-3 py-1.5 rounded-lg border border-gray-300 dark:border-neutral-700 bg-white dark:bg-neutral-900 text-gray-700 dark:text-gray-200 hover:bg-gray-50 dark:hover:bg-neutral-800 transition cursor-pointer"
+        >
+          {darkMode ? '☀️ Light Mode' : '🌙 Dark Mode'}
+        </button>
+
+        {pathname !== '/login' && (
           <button
             onClick={handleLogout}
-            className="text-xs text-gray-500 hover:text-red-600 font-medium cursor-pointer"
+            className="text-xs text-gray-500 dark:text-gray-400 hover:text-red-600 dark:hover:text-red-400 font-medium cursor-pointer"
           >
             Logout
           </button>
-        </div>
-      )}
+        )}
+      </div>
       {children}
     </>
   );

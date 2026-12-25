@@ -15,7 +15,6 @@ function UploadStockForm() {
   const [loading, setLoading] = useState(false);
   const [fetchingExisting, setFetchingExisting] = useState(false);
 
-  // Use URL date if passed from /view, otherwise default to today
   useEffect(() => {
     if (!searchParams.get('date')) {
       setDate(new Date().toLocaleDateString('en-CA'));
@@ -36,7 +35,6 @@ function UploadStockForm() {
     fetchInitialData();
   }, [searchParams]);
 
-  // Pre-fill existing stock quantities whenever branch or date changes
   useEffect(() => {
     if (!selectedBranch || !date) return;
 
@@ -104,26 +102,34 @@ function UploadStockForm() {
   return (
     <main className="max-w-2xl mx-auto p-6">
       <div className="flex justify-between items-center mb-6">
-        <Link href="/" className="text-sm text-gray-600 hover:text-gray-900 font-medium">
+        <Link
+          href="/"
+          className="text-sm text-gray-600 dark:text-gray-400 hover:text-gray-900 dark:hover:text-white font-medium"
+        >
           ← Home
         </Link>
-        <h1 className="text-xl font-bold">Upload / Edit Stock</h1>
+        <h1 className="text-xl font-bold dark:text-white">Upload / Edit Stock</h1>
         <Link
           href={`/view?branch=${selectedBranch}&date=${date}`}
-          className="text-sm text-blue-600 hover:underline font-medium"
+          className="text-sm text-blue-600 dark:text-blue-400 hover:underline font-medium"
         >
           View Stock →
         </Link>
       </div>
 
-      <form onSubmit={handleSubmit} className="space-y-6 bg-white p-6 rounded-xl shadow">
+      <form
+        onSubmit={handleSubmit}
+        className="space-y-6 bg-white dark:bg-neutral-900 border border-transparent dark:border-neutral-800 p-6 rounded-xl shadow"
+      >
         <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
           <div>
-            <label className="block text-sm font-medium text-gray-700 mb-1">Hotel Branch</label>
+            <label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-1">
+              Hotel Branch
+            </label>
             <select
               value={selectedBranch}
               onChange={(e) => setSelectedBranch(e.target.value)}
-              className="w-full border border-gray-300 rounded-lg p-2.5 bg-white"
+              className="w-full border border-gray-300 dark:border-neutral-700 rounded-lg p-2.5 bg-white dark:bg-neutral-800 text-gray-900 dark:text-white"
               required
             >
               {branches.map((b) => (
@@ -135,29 +141,36 @@ function UploadStockForm() {
           </div>
 
           <div>
-            <label className="block text-sm font-medium text-gray-700 mb-1">Date</label>
+            <label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-1">
+              Date
+            </label>
             <input
               type="date"
               value={date}
               onChange={(e) => setDate(e.target.value)}
-              className="w-full border border-gray-300 rounded-lg p-2.5 bg-white"
+              className="w-full border border-gray-300 dark:border-neutral-700 rounded-lg p-2.5 bg-white dark:bg-neutral-800 text-gray-900 dark:text-white dark:[color-scheme:dark]"
               required
             />
           </div>
         </div>
 
         <div className="space-y-3">
-          <div className="flex justify-between items-center border-b pb-2">
-            <h2 className="font-semibold text-gray-800">Closing Stock Quantities</h2>
+          <div className="flex justify-between items-center border-b dark:border-neutral-800 pb-2">
+            <h2 className="font-semibold text-gray-800 dark:text-gray-200">
+              Closing Stock Quantities
+            </h2>
             {fetchingExisting && (
-              <span className="text-xs text-blue-600">Checking existing records...</span>
+              <span className="text-xs text-blue-600 dark:text-blue-400">
+                Checking existing...
+              </span>
             )}
           </div>
 
           {items.map((item) => (
             <div key={item.id} className="flex items-center justify-between py-1">
-              <span className="text-gray-800">
-                {item.name} <span className="text-gray-500 text-sm">({item.unit})</span>
+              <span className="text-gray-800 dark:text-gray-200">
+                {item.name}{' '}
+                <span className="text-gray-500 dark:text-gray-400 text-sm">({item.unit})</span>
               </span>
               <input
                 type="number"
@@ -165,7 +178,7 @@ function UploadStockForm() {
                 placeholder="0"
                 value={quantities[item.id] ?? ''}
                 onChange={(e) => setQuantities({ ...quantities, [item.id]: e.target.value })}
-                className="w-32 border border-gray-300 rounded-lg p-2 text-right focus:outline-none focus:ring-2 focus:ring-blue-500"
+                className="w-32 border border-gray-300 dark:border-neutral-700 rounded-lg p-2 text-right bg-white dark:bg-neutral-800 text-gray-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-blue-500"
               />
             </div>
           ))}
@@ -174,7 +187,7 @@ function UploadStockForm() {
         <button
           type="submit"
           disabled={loading || fetchingExisting}
-          className="w-full bg-blue-600 text-white py-3 rounded-lg font-semibold hover:bg-blue-700 disabled:bg-gray-400 transition cursor-pointer"
+          className="w-full bg-blue-600 text-white py-3 rounded-lg font-semibold hover:bg-blue-700 disabled:bg-gray-400 dark:disabled:bg-neutral-700 transition cursor-pointer"
         >
           {loading ? 'Saving...' : 'Save & View Report'}
         </button>
@@ -185,7 +198,7 @@ function UploadStockForm() {
 
 export default function UploadStockPage() {
   return (
-    <Suspense fallback={<div className="p-6 text-center">Loading form...</div>}>
+    <Suspense fallback={<div className="p-6 text-center dark:text-gray-400">Loading form...</div>}>
       <UploadStockForm />
     </Suspense>
   );
