@@ -7,26 +7,72 @@ import { supabase } from '@/lib/supabase';
 export default function HomePage() {
   const [isAdmin, setIsAdmin] = useState(false);
   const [userEmail, setUserEmail] = useState('');
+  const [lockDate, setLockDate] = useState('');
+  const [savingLock, setSavingLock] = useState(false);
 
   useEffect(() => {
-    async function checkRole() {
+    async function init() {
       const { data: { session } } = await supabase.auth.getSession();
       if (!session) return;
 
       setUserEmail(session.user.email || '');
 
-      const { data } = await supabase
+      const { data: roleData } = await supabase
         .from('user_roles')
         .select('role')
         .eq('user_id', session.user.id)
         .maybeSingle();
 
-      if (data?.role === 'admin') {
+      if (roleData?.role === 'admin') {
         setIsAdmin(true);
       }
+
+      const { data: setting } = await supabase
+        .from('app_settings')
+        .select('value')
+        .eq('key', 'stock_lock_date')
+        .maybeSingle();
+
+      if (setting?.value) {
+        setLockDate(setting.value);
+      }
     }
-    checkRole();
+    init();
   }, []);
+
+    const handleSaveLockDate = async (newDate: string) => {
+    // 1. Prompt when clicking Clear
+    if (!newDate) {
+      const confirmedClear = window.confirm(
+        'Are you sure you want to clear the lock date? Staff will be able to add or edit stock for any date.'
+      );
+      if (!confirmedClear) return;
+    } else {
+      // 2. Prompt when selecting today's date or a future date
+      const today = new Date().toLocaleDateString('en-CA');
+      if (newDate >= today) {
+        const confirmedFuture = window.confirm(
+          `You selected ${newDate} (today or a future date). This will block staff from adding or editing stock today${
+            newDate > today ? ' and on future dates up to ' + newDate : ''
+          }. Continue?`
+        );
+        if (!confirmedFuture) return;
+      }
+    }
+
+    setSavingLock(true);
+    const { error } = await supabase
+      .from('app_settings')
+      .upsert({ key: 'stock_lock_date', value: newDate });
+
+    if (error) {
+      alert('Failed to update lock date: ' + error.message);
+    } else {
+      setLockDate(newDate);
+    }
+    setSavingLock(false);
+  };
+
 
   return (
     <main className="min-h-[86vh] flex items-center justify-center p-6">
@@ -35,7 +81,7 @@ export default function HomePage() {
           isAdmin ? 'max-w-3xl' : 'max-w-lg'
         } w-full bg-white dark:bg-neutral-900 border border-gray-200/80 dark:border-neutral-800 rounded-2xl shadow-xl overflow-hidden transition-all`}
       >
-        {/* Top Gradient Header matching Login Page */}
+        {/* Top Gradient Header */}
         <div className="bg-gradient-to-r from-blue-600 via-indigo-600 to-emerald-600 px-8 py-6 text-white flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
           <div className="flex items-center gap-3.5">
             <div className="w-12 h-12 bg-white/15 backdrop-blur-sm rounded-xl flex items-center justify-center shrink-0 shadow-inner">
@@ -55,6 +101,9 @@ export default function HomePage() {
             </div>
             <div>
               <h1 className="text-xl font-bold tracking-tight">Hotel Grocery Inventory</h1>
+              <p className="text-blue-100 text-xs mt-0.5">
+                Select a module below to manage daily branch stock
+              </p>
             </div>
           </div>
 
@@ -69,7 +118,7 @@ export default function HomePage() {
         </div>
 
         {/* Main Content Grid */}
-        <div className="p-8">
+        <div className="p-8 space-y-6">
           <div className={`grid grid-cols-1 ${isAdmin ? 'md:grid-cols-2' : ''} gap-8`}>
             {/* Left Column: Daily Operations */}
             <div className="space-y-4">
@@ -80,7 +129,6 @@ export default function HomePage() {
                 </h2>
               </div>
 
-              {/* View Stock Card */}
               <Link
                 href="/view"
                 className="group flex items-center gap-4 p-4 rounded-xl border border-gray-200 dark:border-neutral-800 bg-gray-50/70 dark:bg-neutral-800/50 hover:bg-emerald-50/60 dark:hover:bg-emerald-950/30 hover:border-emerald-300 dark:hover:border-emerald-800 transition-all shadow-sm hover:shadow"
@@ -100,7 +148,6 @@ export default function HomePage() {
                 </span>
               </Link>
 
-              {/* Upload Stock Card */}
               <Link
                 href="/upload"
                 className="group flex items-center gap-4 p-4 rounded-xl border border-gray-200 dark:border-neutral-800 bg-gray-50/70 dark:bg-neutral-800/50 hover:bg-blue-50/60 dark:hover:bg-blue-950/30 hover:border-blue-300 dark:hover:border-blue-800 transition-all shadow-sm hover:shadow"
@@ -120,7 +167,6 @@ export default function HomePage() {
                 </span>
               </Link>
 
-               {/* Compare Branches Card */}
               <Link
                 href="/compare"
                 className="group flex items-center gap-4 p-4 rounded-xl border border-gray-200 dark:border-neutral-800 bg-gray-50/70 dark:bg-neutral-800/50 hover:bg-indigo-50/60 dark:hover:bg-indigo-950/30 hover:border-indigo-300 dark:hover:border-indigo-800 transition-all shadow-sm hover:shadow"
@@ -151,7 +197,6 @@ export default function HomePage() {
                   </h2>
                 </div>
 
-                {/* Manage Branches Card */}
                 <Link
                   href="/manage-branches"
                   className="group flex items-center gap-4 p-4 rounded-xl border border-gray-200 dark:border-neutral-800 bg-gray-50/70 dark:bg-neutral-800/50 hover:bg-amber-50/60 dark:hover:bg-amber-950/30 hover:border-amber-300 dark:hover:border-amber-800 transition-all shadow-sm hover:shadow"
@@ -172,7 +217,6 @@ export default function HomePage() {
                   </span>
                 </Link>
 
-                {/* Manage Groceries Card */}
                 <Link
                   href="/manage"
                   className="group flex items-center gap-4 p-4 rounded-xl border border-gray-200 dark:border-neutral-800 bg-gray-50/70 dark:bg-neutral-800/50 hover:bg-purple-50/60 dark:hover:bg-purple-950/30 hover:border-purple-300 dark:hover:border-purple-800 transition-all shadow-sm hover:shadow"
@@ -192,7 +236,6 @@ export default function HomePage() {
                   </span>
                 </Link>
 
-                {/* Manage Users Card */}
                 <Link
                   href="/manage-users"
                   className="group flex items-center gap-4 p-4 rounded-xl border border-gray-200 dark:border-neutral-800 bg-gray-50/70 dark:bg-neutral-800/50 hover:bg-rose-50/60 dark:hover:bg-rose-950/30 hover:border-rose-300 dark:hover:border-rose-800 transition-all shadow-sm hover:shadow"
@@ -214,6 +257,45 @@ export default function HomePage() {
               </div>
             )}
           </div>
+
+          {/* Admin Stock Date Lock Bar */}
+          {isAdmin && (
+            <div className="pt-5 border-t border-gray-100 dark:border-neutral-800 flex flex-col sm:flex-row sm:items-center justify-between gap-3 bg-gray-50/80 dark:bg-neutral-800/40 p-4 rounded-xl">
+              <div className="flex items-start gap-2.5">
+                <span className="text-amber-600 dark:text-amber-400 mt-0.5">🔒</span>
+                <div>
+                  <div className="text-xs font-bold uppercase tracking-wider text-gray-700 dark:text-gray-200">
+                    Lock Past Stock Edits
+                  </div>
+                  <p className="text-xs text-gray-500 dark:text-gray-400">
+                    {lockDate
+                      ? `Staff cannot add or edit stock on or before ${lockDate}.`
+                      : 'No lock date set. Staff can edit any date.'}
+                  </p>
+                </div>
+              </div>
+
+              <div className="flex items-center gap-2">
+                <input
+                  type="date"
+                  value={lockDate}
+                  disabled={savingLock}
+                  onChange={(e) => handleSaveLockDate(e.target.value)}
+                  className="text-xs border border-gray-300 dark:border-neutral-700 rounded-lg px-2.5 py-1.5 bg-white dark:bg-neutral-800 text-gray-900 dark:text-white dark:[color-scheme:dark]"
+                />
+                {lockDate && (
+                  <button
+                    type="button"
+                    disabled={savingLock}
+                    onClick={() => handleSaveLockDate('')}
+                    className="text-xs px-2.5 py-1.5 rounded-lg border border-gray-300 dark:border-neutral-700 text-gray-600 dark:text-gray-300 hover:bg-gray-100 dark:hover:bg-neutral-700 cursor-pointer"
+                  >
+                    Clear
+                  </button>
+                )}
+              </div>
+            </div>
+          )}
         </div>
       </div>
     </main>

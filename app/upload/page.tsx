@@ -21,6 +21,8 @@ function UploadStockForm() {
   const [loading, setLoading] = useState(false);
   const [fetchingExisting, setFetchingExisting] = useState(false);
   const [noBranchesAssigned, setNoBranchesAssigned] = useState(false);
+  const [isAdmin, setIsAdmin] = useState(false);
+  const [lockDate, setLockDate] = useState('');
 
   useEffect(() => {
     if (!searchParams.get('date')) {
@@ -31,20 +33,30 @@ function UploadStockForm() {
       const { data: { session } } = await supabase.auth.getSession();
       if (!session) return;
 
-      // Check user's role and assigned branch_ids
       const { data: roleData } = await supabase
         .from('user_roles')
         .select('role, branch_ids')
         .eq('user_id', session.user.id)
         .maybeSingle();
 
-      const isAdmin = roleData?.role === 'admin';
+      const adminUser = roleData?.role === 'admin';
       const allowedBranchIds: string[] = roleData?.branch_ids || [];
+      setIsAdmin(adminUser);
+
+      const { data: setting } = await supabase
+        .from('app_settings')
+        .select('value')
+        .eq('key', 'stock_lock_date')
+        .maybeSingle();
+
+      if (setting?.value) {
+        setLockDate(setting.value);
+      }
 
       const { data: bData } = await supabase.from('branches').select('*').order('name');
       const { data: iData } = await supabase.from('grocery_items').select('*').order('name');
 
-      const filteredBranches = isAdmin
+      const filteredBranches = adminUser
         ? bData || []
         : (bData || []).filter((b) => allowedBranchIds.includes(b.id));
 
@@ -94,11 +106,22 @@ function UploadStockForm() {
     loadExistingStock();
   }, [selectedBranch, date]);
 
+  const isDateLocked = !isAdmin && Boolean(lockDate) && Boolean(date) && date <= lockDate;
+
+  const getNextDay = (iso: string) => {
+    if (!iso) return undefined;
+    const [y, m, d] = iso.split('-').map(Number);
+    const dt = new Date(y, m - 1, d + 1);
+    return dt.toLocaleDateString('en-CA');
+  };
+
   const handleFieldChange = (
     itemId: string,
     field: 'unitPrice' | 'quantity' | 'totalPrice',
     value: string
   ) => {
+    if (isDateLocked) return;
+
     setEntries((prev) => {
       const current = prev[itemId] || { unitPrice: '', quantity: '', totalPrice: '' };
       const updated = { ...current, [field]: value };
@@ -125,7 +148,7 @@ function UploadStockForm() {
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (loading || !selectedBranch) return;
+    if (loading || !selectedBranch || isDateLocked) return;
     setLoading(true);
 
     try {
@@ -193,11 +216,9 @@ function UploadStockForm() {
 
       {noBranchesAssigned ? (
         <div className="bg-amber-50 dark:bg-amber-950/50 border border-amber-200 dark:border-amber-800 rounded-xl p-6 text-center space-y-2">
-          <h2 className="font-semibold text-amber-800 dark:text-amber-300">
-            No Branches Assigned
-          </h2>
+          <h2 className="font-semibold text-amber-800 dark:text-amber-300">No Branches Assigned</h2>
           <p className="text-sm text-amber-700 dark:text-amber-400">
-            Your account does not have any branches assigned for stock entry yet. Please ask an Admin to assign your branch(es) in Manage Users.
+            Please ask an Admin to assign your branch(es) in Manage Users.
           </p>
         </div>
       ) : (
@@ -231,12 +252,19 @@ function UploadStockForm() {
               <input
                 type="date"
                 value={date}
+                min={!isAdmin && lockDate ? getNextDay(lockDate) : undefined}
                 onChange={(e) => setDate(e.target.value)}
                 className="w-full border border-gray-300 dark:border-neutral-700 rounded-lg p-2.5 bg-white dark:bg-neutral-800 text-gray-900 dark:text-white dark:[color-scheme:dark]"
                 required
               />
             </div>
           </div>
+
+          {isDateLocked && (
+            <div className="bg-red-50 dark:bg-red-950/50 border border-red-200 dark:border-red-900 rounded-xl p-3.5 text-xs text-red-700 dark:text-red-300">
+              Entries on or before <strong>{lockDate}</strong> have been locked by Admin. Select a later date to enter or edit stock.
+            </div>
+          )}
 
           <div className="space-y-3">
             <div className="flex justify-between items-center border-b dark:border-neutral-800 pb-2">
@@ -271,7 +299,6 @@ function UploadStockForm() {
                     </span>
                   </div>
 
-                  {/* 1. Price per Unit */}
                   <div className="sm:col-span-2">
                     <label className="block sm:hidden text-xs text-gray-500 mb-0.5">
                       Price / Unit
@@ -281,13 +308,13 @@ function UploadStockForm() {
                       step="0.01"
                       min="0"
                       placeholder="0.00"
+                      disabled={isDateLocked}
                       value={entry.unitPrice}
                       onChange={(e) => handleFieldChange(item.id, 'unitPrice', e.target.value)}
-                      className="w-full border border-gray-300 dark:border-neutral-700 rounded-lg p-2 text-right bg-white dark:bg-neutral-800 text-gray-900 dark:text-white text-sm focus:outline-none focus:ring-2 focus:ring-blue-500"
+                      className="w-full border border-gray-300 dark:border-neutral-700 rounded-lg p-2 text-right bg-white dark:bg-neutral-800 text-gray-900 dark:text-white text-sm disabled:opacity-50"
                     />
                   </div>
 
-                  {/* 2. Quantity */}
                   <div className="sm:col-span-2">
                     <label className="block sm:hidden text-xs text-gray-500 mb-0.5">
                       Quantity ({item.unit})
@@ -297,13 +324,13 @@ function UploadStockForm() {
                       step="0.01"
                       min="0"
                       placeholder="0"
+                      disabled={isDateLocked}
                       value={entry.quantity}
                       onChange={(e) => handleFieldChange(item.id, 'quantity', e.target.value)}
-                      className="w-full border border-gray-300 dark:border-neutral-700 rounded-lg p-2 text-right bg-white dark:bg-neutral-800 text-gray-900 dark:text-white text-sm focus:outline-none focus:ring-2 focus:ring-blue-500"
+                      className="w-full border border-gray-300 dark:border-neutral-700 rounded-lg p-2 text-right bg-white dark:bg-neutral-800 text-gray-900 dark:text-white text-sm disabled:opacity-50"
                     />
                   </div>
 
-                  {/* 3. Total Price (Auto-calculated & Editable) */}
                   <div className="sm:col-span-3">
                     <label className="block sm:hidden text-xs text-gray-500 mb-0.5">
                       Total Price
@@ -313,16 +340,16 @@ function UploadStockForm() {
                       step="0.01"
                       min="0"
                       placeholder="0.00"
+                      disabled={isDateLocked}
                       value={entry.totalPrice}
                       onChange={(e) => handleFieldChange(item.id, 'totalPrice', e.target.value)}
-                      className="w-full border border-gray-300 dark:border-neutral-700 rounded-lg p-2 text-right font-semibold bg-gray-50 dark:bg-neutral-800/90 text-gray-900 dark:text-white text-sm focus:bg-white dark:focus:bg-neutral-800 focus:outline-none focus:ring-2 focus:ring-emerald-500"
+                      className="w-full border border-gray-300 dark:border-neutral-700 rounded-lg p-2 text-right font-semibold bg-gray-50 dark:bg-neutral-800/90 text-gray-900 dark:text-white text-sm disabled:opacity-50"
                     />
                   </div>
                 </div>
               );
             })}
 
-            {/* Grand Total Summary Bar */}
             <div className="flex justify-between items-center pt-3 border-t border-gray-200 dark:border-neutral-800">
               <span className="text-sm font-bold text-gray-700 dark:text-gray-300">
                 Total Stock Value
@@ -335,10 +362,10 @@ function UploadStockForm() {
 
           <button
             type="submit"
-            disabled={loading || fetchingExisting}
+            disabled={loading || fetchingExisting || isDateLocked}
             className="w-full bg-blue-600 text-white py-3 rounded-lg font-semibold hover:bg-blue-700 disabled:bg-gray-400 dark:disabled:bg-neutral-700 transition cursor-pointer"
           >
-            {loading ? 'Saving...' : 'Save & View Report'}
+            {isDateLocked ? 'Date Locked by Admin' : loading ? 'Saving...' : 'Save & View Report'}
           </button>
         </form>
       )}

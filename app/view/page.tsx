@@ -134,6 +134,7 @@ function StockReport() {
             </div>
           </div>
 
+
           <div className="bg-white dark:bg-neutral-900 border border-transparent dark:border-neutral-800 rounded-xl shadow overflow-hidden">
             <table className="w-full text-left border-collapse">
               <thead className="bg-gray-100 dark:bg-neutral-800 border-b dark:border-neutral-700">
