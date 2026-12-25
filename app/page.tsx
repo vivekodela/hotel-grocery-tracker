@@ -6,11 +6,14 @@ import { supabase } from '@/lib/supabase';
 
 export default function HomePage() {
   const [isAdmin, setIsAdmin] = useState(false);
+  const [userEmail, setUserEmail] = useState('');
 
   useEffect(() => {
     async function checkRole() {
       const { data: { session } } = await supabase.auth.getSession();
       if (!session) return;
+
+      setUserEmail(session.user.email || '');
 
       const { data } = await supabase
         .from('user_roles')
@@ -26,89 +29,171 @@ export default function HomePage() {
   }, []);
 
   return (
-    <main className="min-h-[85vh] flex items-center justify-center p-6">
+    <main className="min-h-[86vh] flex items-center justify-center p-6">
       <div
         className={`${
-          isAdmin ? 'max-w-2xl' : 'max-w-md'
-        } w-full bg-white dark:bg-neutral-900 border border-transparent dark:border-neutral-800 rounded-xl shadow-md p-8 space-y-6`}
+          isAdmin ? 'max-w-3xl' : 'max-w-lg'
+        } w-full bg-white dark:bg-neutral-900 border border-gray-200/80 dark:border-neutral-800 rounded-2xl shadow-xl overflow-hidden transition-all`}
       >
-        <div className="text-center">
-          <h1 className="text-2xl font-bold text-gray-900 dark:text-white">
-            Hotel Grocery Inventory
-          </h1>
-          <p className="text-sm text-gray-500 dark:text-gray-400 mt-1">
-            Select an option to continue
-          </p>
-        </div>
-
-        <div className={`grid grid-cols-1 ${isAdmin ? 'md:grid-cols-2' : ''} gap-6`}>
-          {/* Left Column: Daily Operations */}
-          <div className="space-y-4">
-            {isAdmin && (
-              <h2 className="text-xs font-semibold uppercase tracking-wider text-gray-400 dark:text-gray-500 text-center">
-                Daily Operations
-              </h2>
-            )}
-
-            <Link
-              href="/view"
-              className="block w-full bg-emerald-600 hover:bg-emerald-700 text-white font-semibold py-4 px-6 rounded-lg shadow transition text-center"
-            >
-              View Stock
-              <span className="block text-xs font-normal text-emerald-100 mt-1">
-                View daily stock reports by branch
-              </span>
-            </Link>
-
-            <Link
-              href="/upload"
-              className="block w-full bg-blue-600 hover:bg-blue-700 text-white font-semibold py-4 px-6 rounded-lg shadow transition text-center"
-            >
-              Upload Stock
-              <span className="block text-xs font-normal text-blue-100 mt-1">
-                Enter new or edit existing daily stock
-              </span>
-            </Link>
+        {/* Top Gradient Header matching Login Page */}
+        <div className="bg-gradient-to-r from-blue-600 via-indigo-600 to-emerald-600 px-8 py-6 text-white flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
+          <div className="flex items-center gap-3.5">
+            <div className="w-12 h-12 bg-white/15 backdrop-blur-sm rounded-xl flex items-center justify-center shrink-0 shadow-inner">
+              <svg
+                className="w-6 h-6 text-white"
+                fill="none"
+                stroke="currentColor"
+                strokeWidth={2}
+                viewBox="0 0 24 24"
+              >
+                <path
+                  strokeLinecap="round"
+                  strokeLinejoin="round"
+                  d="M19 21V5a2 2 0 00-2-2H7a2 2 0 00-2 2v16m14 0h2m-2 0h-5m-9 0H3m2 0h5M9 7h1m-1 4h1m4-4h1m-1 4h1m-5 10v-5a1 1 0 011-1h2a1 1 0 011 1v5m-4 0h4"
+                />
+              </svg>
+            </div>
+            <div>
+              <h1 className="text-xl font-bold tracking-tight">Hotel Grocery Inventory</h1>
+            </div>
           </div>
 
-          {/* Right Column: Admin Management */}
-          {isAdmin && (
-            <div className="space-y-4 md:border-l md:dark:border-neutral-800 md:pl-6">
-              <h2 className="text-xs font-semibold uppercase tracking-wider text-gray-400 dark:text-gray-500 text-center">
-                Admin Management
-              </h2>
+          {userEmail && (
+            <div className="flex items-center gap-2 bg-black/20 backdrop-blur-sm px-3 py-1.5 rounded-lg text-xs self-start sm:self-center">
+              <span className="truncate max-w-[160px] text-white/90">{userEmail}</span>
+              <span className="px-2 py-0.5 rounded bg-white/20 font-semibold uppercase tracking-wide text-[10px]">
+                {isAdmin ? 'Admin' : 'Staff'}
+              </span>
+            </div>
+          )}
+        </div>
 
+        {/* Main Content Grid */}
+        <div className="p-8">
+          <div className={`grid grid-cols-1 ${isAdmin ? 'md:grid-cols-2' : ''} gap-8`}>
+            {/* Left Column: Daily Operations */}
+            <div className="space-y-4">
+              <div className="flex items-center gap-2 pb-1 border-b border-gray-100 dark:border-neutral-800">
+                <span className="w-2 h-2 rounded-full bg-emerald-500"></span>
+                <h2 className="text-xs font-bold uppercase tracking-wider text-gray-500 dark:text-gray-400">
+                  Daily Operations
+                </h2>
+              </div>
+
+              {/* View Stock Card */}
               <Link
-                href="/manage-branches"
-                className="block w-full bg-amber-600 hover:bg-amber-700 text-white font-semibold py-4 px-6 rounded-lg shadow transition text-center"
+                href="/view"
+                className="group flex items-center gap-4 p-4 rounded-xl border border-gray-200 dark:border-neutral-800 bg-gray-50/70 dark:bg-neutral-800/50 hover:bg-emerald-50/60 dark:hover:bg-emerald-950/30 hover:border-emerald-300 dark:hover:border-emerald-800 transition-all shadow-sm hover:shadow"
               >
-                Manage Branches
-                <span className="block text-xs font-normal text-amber-100 mt-1">
-                  Add, edit, or delete hotel branches
+                <div className="w-11 h-11 rounded-xl bg-emerald-600 text-white flex items-center justify-center shrink-0 group-hover:scale-105 transition-transform shadow-sm">
+                  <svg className="w-5 h-5" fill="none" stroke="currentColor" strokeWidth={2} viewBox="0 0 24 24">
+                    <path strokeLinecap="round" strokeLinejoin="round" d="M9 17v-2m3 2v-4m3 4v-6m2 10H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z" />
+                  </svg>
+                </div>
+                <div className="flex-1 text-left">
+                  <div className="font-semibold text-gray-900 dark:text-white group-hover:text-emerald-700 dark:group-hover:text-emerald-400 transition-colors">
+                    View Stock
+                  </div>
+                </div>
+                <span className="text-gray-400 group-hover:text-emerald-600 group-hover:translate-x-0.5 transition-all">
+                  →
                 </span>
               </Link>
 
+              {/* Upload Stock Card */}
               <Link
-                href="/manage"
-                className="block w-full bg-purple-600 hover:bg-purple-700 text-white font-semibold py-4 px-6 rounded-lg shadow transition text-center"
+                href="/upload"
+                className="group flex items-center gap-4 p-4 rounded-xl border border-gray-200 dark:border-neutral-800 bg-gray-50/70 dark:bg-neutral-800/50 hover:bg-blue-50/60 dark:hover:bg-blue-950/30 hover:border-blue-300 dark:hover:border-blue-800 transition-all shadow-sm hover:shadow"
               >
-                Manage Groceries
-                <span className="block text-xs font-normal text-purple-100 mt-1">
-                  Add, edit, or delete grocery items
-                </span>
-              </Link>
-
-              <Link
-                href="/manage-users"
-                className="block w-full bg-rose-600 hover:bg-rose-700 text-white font-semibold py-4 px-6 rounded-lg shadow transition text-center"
-              >
-                Manage Users
-                <span className="block text-xs font-normal text-rose-100 mt-1">
-                  Add, edit roles, or remove staff users
+                <div className="w-11 h-11 rounded-xl bg-blue-600 text-white flex items-center justify-center shrink-0 group-hover:scale-105 transition-transform shadow-sm">
+                  <svg className="w-5 h-5" fill="none" stroke="currentColor" strokeWidth={2} viewBox="0 0 24 24">
+                    <path strokeLinecap="round" strokeLinejoin="round" d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-8l-4-4m0 0L8 8m4-4v12" />
+                  </svg>
+                </div>
+                <div className="flex-1 text-left">
+                  <div className="font-semibold text-gray-900 dark:text-white group-hover:text-blue-700 dark:group-hover:text-blue-400 transition-colors">
+                    Upload Stock
+                  </div>
+                </div>
+                <span className="text-gray-400 group-hover:text-blue-600 group-hover:translate-x-0.5 transition-all">
+                  →
                 </span>
               </Link>
             </div>
-          )}
+
+            {/* Right Column: Admin Management */}
+            {isAdmin && (
+              <div className="space-y-4 md:border-l md:border-gray-100 md:dark:border-neutral-800 md:pl-8">
+                <div className="flex items-center gap-2 pb-1 border-b border-gray-100 dark:border-neutral-800">
+                  <span className="w-2 h-2 rounded-full bg-purple-500"></span>
+                  <h2 className="text-xs font-bold uppercase tracking-wider text-gray-500 dark:text-gray-400">
+                    Admin Management
+                  </h2>
+                </div>
+
+                {/* Manage Branches Card */}
+                <Link
+                  href="/manage-branches"
+                  className="group flex items-center gap-4 p-4 rounded-xl border border-gray-200 dark:border-neutral-800 bg-gray-50/70 dark:bg-neutral-800/50 hover:bg-amber-50/60 dark:hover:bg-amber-950/30 hover:border-amber-300 dark:hover:border-amber-800 transition-all shadow-sm hover:shadow"
+                >
+                  <div className="w-11 h-11 rounded-xl bg-amber-600 text-white flex items-center justify-center shrink-0 group-hover:scale-105 transition-transform shadow-sm">
+                    <svg className="w-5 h-5" fill="none" stroke="currentColor" strokeWidth={2} viewBox="0 0 24 24">
+                      <path strokeLinecap="round" strokeLinejoin="round" d="M17.657 16.657L13.414 20.9a1.998 1.998 0 01-2.827 0l-4.244-4.243a8 8 0 1111.314 0z" />
+                      <path strokeLinecap="round" strokeLinejoin="round" d="M15 11a3 3 0 11-6 0 3 3 0 016 0z" />
+                    </svg>
+                  </div>
+                  <div className="flex-1 text-left">
+                    <div className="font-semibold text-gray-900 dark:text-white group-hover:text-amber-700 dark:group-hover:text-amber-400 transition-colors">
+                      Manage Branches
+                    </div>
+                  </div>
+                  <span className="text-gray-400 group-hover:text-amber-600 group-hover:translate-x-0.5 transition-all">
+                    →
+                  </span>
+                </Link>
+
+                {/* Manage Groceries Card */}
+                <Link
+                  href="/manage"
+                  className="group flex items-center gap-4 p-4 rounded-xl border border-gray-200 dark:border-neutral-800 bg-gray-50/70 dark:bg-neutral-800/50 hover:bg-purple-50/60 dark:hover:bg-purple-950/30 hover:border-purple-300 dark:hover:border-purple-800 transition-all shadow-sm hover:shadow"
+                >
+                  <div className="w-11 h-11 rounded-xl bg-purple-600 text-white flex items-center justify-center shrink-0 group-hover:scale-105 transition-transform shadow-sm">
+                    <svg className="w-5 h-5" fill="none" stroke="currentColor" strokeWidth={2} viewBox="0 0 24 24">
+                      <path strokeLinecap="round" strokeLinejoin="round" d="M20 7l-8-4-8 4m16 0l-8 4m8-4v10l-8 4m0-10L4 7m8 4v10M4 7v10l8 4" />
+                    </svg>
+                  </div>
+                  <div className="flex-1 text-left">
+                    <div className="font-semibold text-gray-900 dark:text-white group-hover:text-purple-700 dark:group-hover:text-purple-400 transition-colors">
+                      Manage Groceries
+                    </div>
+                  </div>
+                  <span className="text-gray-400 group-hover:text-purple-600 group-hover:translate-x-0.5 transition-all">
+                    →
+                  </span>
+                </Link>
+
+                {/* Manage Users Card */}
+                <Link
+                  href="/manage-users"
+                  className="group flex items-center gap-4 p-4 rounded-xl border border-gray-200 dark:border-neutral-800 bg-gray-50/70 dark:bg-neutral-800/50 hover:bg-rose-50/60 dark:hover:bg-rose-950/30 hover:border-rose-300 dark:hover:border-rose-800 transition-all shadow-sm hover:shadow"
+                >
+                  <div className="w-11 h-11 rounded-xl bg-rose-600 text-white flex items-center justify-center shrink-0 group-hover:scale-105 transition-transform shadow-sm">
+                    <svg className="w-5 h-5" fill="none" stroke="currentColor" strokeWidth={2} viewBox="0 0 24 24">
+                      <path strokeLinecap="round" strokeLinejoin="round" d="M12 4.354a4 4 0 110 5.292M15 21H3v-1a6 6 0 0112 0v1zm0 0h6v-1a6 6 0 00-9-5.197M13 7a4 4 0 11-8 0 4 4 0 018 0z" />
+                    </svg>
+                  </div>
+                  <div className="flex-1 text-left">
+                    <div className="font-semibold text-gray-900 dark:text-white group-hover:text-rose-700 dark:group-hover:text-rose-400 transition-colors">
+                      Manage Users
+                    </div>
+                  </div>
+                  <span className="text-gray-400 group-hover:text-rose-600 group-hover:translate-x-0.5 transition-all">
+                    →
+                  </span>
+                </Link>
+              </div>
+            )}
+          </div>
         </div>
       </div>
     </main>
