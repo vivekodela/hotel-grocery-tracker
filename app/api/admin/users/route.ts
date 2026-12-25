@@ -25,7 +25,6 @@ async function verifyAdminCaller(req: Request) {
   return { user, adminClient };
 }
 
-// GET: List all users and their roles
 export async function GET(req: Request) {
   const auth = await verifyAdminCaller(req);
   if (!auth) return NextResponse.json({ error: 'Unauthorized' }, { status: 403 });
@@ -34,24 +33,27 @@ export async function GET(req: Request) {
   if (error) return NextResponse.json({ error: error.message }, { status: 500 });
 
   const { data: rolesData } = await auth.adminClient.from('user_roles').select('*');
-  const roleMap = new Map((rolesData || []).map((r) => [r.user_id, r.role]));
+  const roleMap = new Map((rolesData || []).map((r) => [r.user_id, r]));
 
-  const users = usersData.users.map((u) => ({
-    id: u.id,
-    email: u.email,
-    role: roleMap.get(u.id) || 'user',
-    created_at: u.created_at,
-  }));
+  const users = usersData.users.map((u) => {
+    const info = roleMap.get(u.id);
+    return {
+      id: u.id,
+      email: u.email,
+      role: info?.role || 'user',
+      branch_ids: info?.branch_ids || [],
+      created_at: u.created_at,
+    };
+  });
 
   return NextResponse.json({ users });
 }
 
-// POST: Create a new user with email, password, and role
 export async function POST(req: Request) {
   const auth = await verifyAdminCaller(req);
   if (!auth) return NextResponse.json({ error: 'Unauthorized' }, { status: 403 });
 
-  const { email, password, role } = await req.json();
+  const { email, password, role, branch_ids } = await req.json();
   if (!email || !password) {
     return NextResponse.json({ error: 'Email and password are required' }, { status: 400 });
   }
@@ -68,17 +70,17 @@ export async function POST(req: Request) {
     user_id: created.user.id,
     email: created.user.email,
     role: role === 'admin' ? 'admin' : 'user',
+    branch_ids: Array.isArray(branch_ids) ? branch_ids : [],
   });
 
   return NextResponse.json({ success: true });
 }
 
-// PATCH: Update an existing user's role or password
 export async function PATCH(req: Request) {
   const auth = await verifyAdminCaller(req);
   if (!auth) return NextResponse.json({ error: 'Unauthorized' }, { status: 403 });
 
-  const { userId, email, role, password } = await req.json();
+  const { userId, email, role, password, branch_ids } = await req.json();
   if (!userId) return NextResponse.json({ error: 'User ID required' }, { status: 400 });
 
   if (password && password.trim().length > 0) {
@@ -88,19 +90,17 @@ export async function PATCH(req: Request) {
     if (pwError) return NextResponse.json({ error: pwError.message }, { status: 400 });
   }
 
-  if (role) {
-    const { error: roleError } = await auth.adminClient.from('user_roles').upsert({
-      user_id: userId,
-      email,
-      role: role === 'admin' ? 'admin' : 'user',
-    });
-    if (roleError) return NextResponse.json({ error: roleError.message }, { status: 400 });
-  }
+  const { error: roleError } = await auth.adminClient.from('user_roles').upsert({
+    user_id: userId,
+    email,
+    role: role === 'admin' ? 'admin' : 'user',
+    branch_ids: Array.isArray(branch_ids) ? branch_ids : [],
+  });
 
+  if (roleError) return NextResponse.json({ error: roleError.message }, { status: 400 });
   return NextResponse.json({ success: true });
 }
 
-// DELETE: Delete a user
 export async function DELETE(req: Request) {
   const auth = await verifyAdminCaller(req);
   if (!auth) return NextResponse.json({ error: 'Unauthorized' }, { status: 403 });

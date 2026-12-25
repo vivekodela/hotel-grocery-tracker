@@ -15,11 +15,12 @@ function UploadStockForm() {
   const searchParams = useSearchParams();
   const [branches, setBranches] = useState<any[]>([]);
   const [items, setItems] = useState<any[]>([]);
-  const [selectedBranch, setSelectedBranch] = useState(searchParams.get('branch') || '');
+  const [selectedBranch, setSelectedBranch] = useState('');
   const [date, setDate] = useState(searchParams.get('date') || '');
   const [entries, setEntries] = useState<{ [key: string]: StockEntry }>({});
   const [loading, setLoading] = useState(false);
   const [fetchingExisting, setFetchingExisting] = useState(false);
+  const [noBranchesAssigned, setNoBranchesAssigned] = useState(false);
 
   useEffect(() => {
     if (!searchParams.get('date')) {
@@ -27,21 +28,41 @@ function UploadStockForm() {
     }
 
     async function fetchInitialData() {
+      const { data: { session } } = await supabase.auth.getSession();
+      if (!session) return;
+
+      // Check user's role and assigned branch_ids
+      const { data: roleData } = await supabase
+        .from('user_roles')
+        .select('role, branch_ids')
+        .eq('user_id', session.user.id)
+        .maybeSingle();
+
+      const isAdmin = roleData?.role === 'admin';
+      const allowedBranchIds: string[] = roleData?.branch_ids || [];
+
       const { data: bData } = await supabase.from('branches').select('*').order('name');
       const { data: iData } = await supabase.from('grocery_items').select('*').order('name');
 
-      if (bData && bData.length > 0) {
-        setBranches(bData);
-        if (!searchParams.get('branch')) {
-          setSelectedBranch(bData[0].id);
-        }
+      const filteredBranches = isAdmin
+        ? bData || []
+        : (bData || []).filter((b) => allowedBranchIds.includes(b.id));
+
+      setBranches(filteredBranches);
+
+      if (filteredBranches.length === 0) {
+        setNoBranchesAssigned(true);
+      } else {
+        const paramBranch = searchParams.get('branch');
+        const validParam = filteredBranches.some((b) => b.id === paramBranch);
+        setSelectedBranch(validParam && paramBranch ? paramBranch : filteredBranches[0].id);
       }
+
       if (iData) setItems(iData);
     }
     fetchInitialData();
   }, [searchParams]);
 
-  // Pre-fill existing records when branch or date changes
   useEffect(() => {
     if (!selectedBranch || !date) return;
 
@@ -73,7 +94,6 @@ function UploadStockForm() {
     loadExistingStock();
   }, [selectedBranch, date]);
 
-  // Auto-calculate Total Price when Price per Unit or Quantity changes
   const handleFieldChange = (
     itemId: string,
     field: 'unitPrice' | 'quantity' | 'totalPrice',
@@ -105,7 +125,7 @@ function UploadStockForm() {
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (loading) return;
+    if (loading || !selectedBranch) return;
     setLoading(true);
 
     try {
@@ -171,143 +191,157 @@ function UploadStockForm() {
         </Link>
       </div>
 
-      <form
-        onSubmit={handleSubmit}
-        className="space-y-6 bg-white dark:bg-neutral-900 border border-transparent dark:border-neutral-800 p-6 rounded-xl shadow"
-      >
-        <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-          <div>
-            <label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-1">
-              Hotel Branch
-            </label>
-            <select
-              value={selectedBranch}
-              onChange={(e) => setSelectedBranch(e.target.value)}
-              className="w-full border border-gray-300 dark:border-neutral-700 rounded-lg p-2.5 bg-white dark:bg-neutral-800 text-gray-900 dark:text-white"
-              required
-            >
-              {branches.map((b) => (
-                <option key={b.id} value={b.id}>
-                  {b.name}
-                </option>
-              ))}
-            </select>
-          </div>
-
-          <div>
-            <label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-1">
-              Date
-            </label>
-            <input
-              type="date"
-              value={date}
-              onChange={(e) => setDate(e.target.value)}
-              className="w-full border border-gray-300 dark:border-neutral-700 rounded-lg p-2.5 bg-white dark:bg-neutral-800 text-gray-900 dark:text-white dark:[color-scheme:dark]"
-              required
-            />
-          </div>
+      {noBranchesAssigned ? (
+        <div className="bg-amber-50 dark:bg-amber-950/50 border border-amber-200 dark:border-amber-800 rounded-xl p-6 text-center space-y-2">
+          <h2 className="font-semibold text-amber-800 dark:text-amber-300">
+            No Branches Assigned
+          </h2>
+          <p className="text-sm text-amber-700 dark:text-amber-400">
+            Your account does not have any branches assigned for stock entry yet. Please ask an Admin to assign your branch(es) in Manage Users.
+          </p>
         </div>
-
-        <div className="space-y-3">
-          <div className="flex justify-between items-center border-b dark:border-neutral-800 pb-2">
-            <h2 className="font-semibold text-gray-800 dark:text-gray-200">
-              Stock &amp; Cost Details
-            </h2>
-            {fetchingExisting && (
-              <span className="text-xs text-blue-600 dark:text-blue-400">
-                Checking existing records...
-              </span>
-            )}
-          </div>
-
-          {/* Column Headers (Desktop) */}
-          <div className="hidden sm:grid sm:grid-cols-12 gap-3 text-xs font-semibold uppercase tracking-wider text-gray-500 dark:text-gray-400 px-1">
-            <div className="col-span-5">Grocery Item</div>
-            <div className="col-span-2 text-right">Price / Unit</div>
-            <div className="col-span-2 text-right">Quantity</div>
-            <div className="col-span-3 text-right">Total Price</div>
-          </div>
-
-          {items.map((item) => {
-            const entry = entries[item.id] || { unitPrice: '', quantity: '', totalPrice: '' };
-            return (
-              <div
-                key={item.id}
-                className="grid grid-cols-1 sm:grid-cols-12 gap-2 sm:gap-3 items-center py-2 border-b border-gray-100 dark:border-neutral-800/80 last:border-b-0"
-              >
-                <div className="sm:col-span-5 text-gray-800 dark:text-gray-200 font-medium">
-                  {item.name}{' '}
-                  <span className="text-gray-500 dark:text-gray-400 text-xs font-normal">
-                    ({item.unit})
-                  </span>
-                </div>
-
-                {/* 1. Price per Unit */}
-                <div className="sm:col-span-2">
-                  <label className="block sm:hidden text-xs text-gray-500 mb-0.5">Price / Unit</label>
-                  <input
-                    type="number"
-                    step="0.01"
-                    min="0"
-                    placeholder="0.00"
-                    value={entry.unitPrice}
-                    onChange={(e) => handleFieldChange(item.id, 'unitPrice', e.target.value)}
-                    className="w-full border border-gray-300 dark:border-neutral-700 rounded-lg p-2 text-right bg-white dark:bg-neutral-800 text-gray-900 dark:text-white text-sm focus:outline-none focus:ring-2 focus:ring-blue-500"
-                  />
-                </div>
-
-                {/* 2. Quantity */}
-                <div className="sm:col-span-2">
-                  <label className="block sm:hidden text-xs text-gray-500 mb-0.5">
-                    Quantity ({item.unit})
-                  </label>
-                  <input
-                    type="number"
-                    step="0.01"
-                    min="0"
-                    placeholder="0"
-                    value={entry.quantity}
-                    onChange={(e) => handleFieldChange(item.id, 'quantity', e.target.value)}
-                    className="w-full border border-gray-300 dark:border-neutral-700 rounded-lg p-2 text-right bg-white dark:bg-neutral-800 text-gray-900 dark:text-white text-sm focus:outline-none focus:ring-2 focus:ring-blue-500"
-                  />
-                </div>
-
-                {/* 3. Total Price (Auto-calculated & Editable) */}
-                <div className="sm:col-span-3">
-                  <label className="block sm:hidden text-xs text-gray-500 mb-0.5">Total Price</label>
-                  <input
-                    type="number"
-                    step="0.01"
-                    min="0"
-                    placeholder="0.00"
-                    value={entry.totalPrice}
-                    onChange={(e) => handleFieldChange(item.id, 'totalPrice', e.target.value)}
-                    className="w-full border border-gray-300 dark:border-neutral-700 rounded-lg p-2 text-right font-semibold bg-gray-50 dark:bg-neutral-800/90 text-gray-900 dark:text-white text-sm focus:bg-white dark:focus:bg-neutral-800 focus:outline-none focus:ring-2 focus:ring-emerald-500"
-                  />
-                </div>
-              </div>
-            );
-          })}
-
-          {/* Grand Total Summary Bar */}
-          <div className="flex justify-between items-center pt-3 border-t border-gray-200 dark:border-neutral-800">
-            <span className="text-sm font-bold text-gray-700 dark:text-gray-300">
-              Total Stock Value
-            </span>
-            <span className="text-lg font-bold text-emerald-600 dark:text-emerald-400">
-              ₹{grandTotal.toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
-            </span>
-          </div>
-        </div>
-
-        <button
-          type="submit"
-          disabled={loading || fetchingExisting}
-          className="w-full bg-blue-600 text-white py-3 rounded-lg font-semibold hover:bg-blue-700 disabled:bg-gray-400 dark:disabled:bg-neutral-700 transition cursor-pointer"
+      ) : (
+        <form
+          onSubmit={handleSubmit}
+          className="space-y-6 bg-white dark:bg-neutral-900 border border-transparent dark:border-neutral-800 p-6 rounded-xl shadow"
         >
-          {loading ? 'Saving...' : 'Save & View Report'}
-        </button>
-      </form>
+          <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+            <div>
+              <label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-1">
+                Hotel Branch
+              </label>
+              <select
+                value={selectedBranch}
+                onChange={(e) => setSelectedBranch(e.target.value)}
+                className="w-full border border-gray-300 dark:border-neutral-700 rounded-lg p-2.5 bg-white dark:bg-neutral-800 text-gray-900 dark:text-white"
+                required
+              >
+                {branches.map((b) => (
+                  <option key={b.id} value={b.id}>
+                    {b.name}
+                  </option>
+                ))}
+              </select>
+            </div>
+
+            <div>
+              <label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-1">
+                Date
+              </label>
+              <input
+                type="date"
+                value={date}
+                onChange={(e) => setDate(e.target.value)}
+                className="w-full border border-gray-300 dark:border-neutral-700 rounded-lg p-2.5 bg-white dark:bg-neutral-800 text-gray-900 dark:text-white dark:[color-scheme:dark]"
+                required
+              />
+            </div>
+          </div>
+
+          <div className="space-y-3">
+            <div className="flex justify-between items-center border-b dark:border-neutral-800 pb-2">
+              <h2 className="font-semibold text-gray-800 dark:text-gray-200">
+                Stock &amp; Cost Details
+              </h2>
+              {fetchingExisting && (
+                <span className="text-xs text-blue-600 dark:text-blue-400">
+                  Checking existing records...
+                </span>
+              )}
+            </div>
+
+            <div className="hidden sm:grid sm:grid-cols-12 gap-3 text-xs font-semibold uppercase tracking-wider text-gray-500 dark:text-gray-400 px-1">
+              <div className="col-span-5">Grocery Item</div>
+              <div className="col-span-2 text-right">Price / Unit</div>
+              <div className="col-span-2 text-right">Quantity</div>
+              <div className="col-span-3 text-right">Total Price</div>
+            </div>
+
+            {items.map((item) => {
+              const entry = entries[item.id] || { unitPrice: '', quantity: '', totalPrice: '' };
+              return (
+                <div
+                  key={item.id}
+                  className="grid grid-cols-1 sm:grid-cols-12 gap-2 sm:gap-3 items-center py-2 border-b border-gray-100 dark:border-neutral-800/80 last:border-b-0"
+                >
+                  <div className="sm:col-span-5 text-gray-800 dark:text-gray-200 font-medium">
+                    {item.name}{' '}
+                    <span className="text-gray-500 dark:text-gray-400 text-xs font-normal">
+                      ({item.unit})
+                    </span>
+                  </div>
+
+                  {/* 1. Price per Unit */}
+                  <div className="sm:col-span-2">
+                    <label className="block sm:hidden text-xs text-gray-500 mb-0.5">
+                      Price / Unit
+                    </label>
+                    <input
+                      type="number"
+                      step="0.01"
+                      min="0"
+                      placeholder="0.00"
+                      value={entry.unitPrice}
+                      onChange={(e) => handleFieldChange(item.id, 'unitPrice', e.target.value)}
+                      className="w-full border border-gray-300 dark:border-neutral-700 rounded-lg p-2 text-right bg-white dark:bg-neutral-800 text-gray-900 dark:text-white text-sm focus:outline-none focus:ring-2 focus:ring-blue-500"
+                    />
+                  </div>
+
+                  {/* 2. Quantity */}
+                  <div className="sm:col-span-2">
+                    <label className="block sm:hidden text-xs text-gray-500 mb-0.5">
+                      Quantity ({item.unit})
+                    </label>
+                    <input
+                      type="number"
+                      step="0.01"
+                      min="0"
+                      placeholder="0"
+                      value={entry.quantity}
+                      onChange={(e) => handleFieldChange(item.id, 'quantity', e.target.value)}
+                      className="w-full border border-gray-300 dark:border-neutral-700 rounded-lg p-2 text-right bg-white dark:bg-neutral-800 text-gray-900 dark:text-white text-sm focus:outline-none focus:ring-2 focus:ring-blue-500"
+                    />
+                  </div>
+
+                  {/* 3. Total Price (Auto-calculated & Editable) */}
+                  <div className="sm:col-span-3">
+                    <label className="block sm:hidden text-xs text-gray-500 mb-0.5">
+                      Total Price
+                    </label>
+                    <input
+                      type="number"
+                      step="0.01"
+                      min="0"
+                      placeholder="0.00"
+                      value={entry.totalPrice}
+                      onChange={(e) => handleFieldChange(item.id, 'totalPrice', e.target.value)}
+                      className="w-full border border-gray-300 dark:border-neutral-700 rounded-lg p-2 text-right font-semibold bg-gray-50 dark:bg-neutral-800/90 text-gray-900 dark:text-white text-sm focus:bg-white dark:focus:bg-neutral-800 focus:outline-none focus:ring-2 focus:ring-emerald-500"
+                    />
+                  </div>
+                </div>
+              );
+            })}
+
+            {/* Grand Total Summary Bar */}
+            <div className="flex justify-between items-center pt-3 border-t border-gray-200 dark:border-neutral-800">
+              <span className="text-sm font-bold text-gray-700 dark:text-gray-300">
+                Total Stock Value
+              </span>
+              <span className="text-lg font-bold text-emerald-600 dark:text-emerald-400">
+                ₹{grandTotal.toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
+              </span>
+            </div>
+          </div>
+
+          <button
+            type="submit"
+            disabled={loading || fetchingExisting}
+            className="w-full bg-blue-600 text-white py-3 rounded-lg font-semibold hover:bg-blue-700 disabled:bg-gray-400 dark:disabled:bg-neutral-700 transition cursor-pointer"
+          >
+            {loading ? 'Saving...' : 'Save & View Report'}
+          </button>
+        </form>
+      )}
     </main>
   );
 }

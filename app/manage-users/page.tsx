@@ -8,18 +8,21 @@ export default function ManageUsersPage() {
   const [authorized, setAuthorized] = useState(false);
   const [token, setToken] = useState('');
   const [users, setUsers] = useState<any[]>([]);
+  const [branches, setBranches] = useState<any[]>([]);
   const [loadingList, setLoadingList] = useState(true);
 
   // Add new user states
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [role, setRole] = useState<'user' | 'admin'>('user');
+  const [selectedBranchIds, setSelectedBranchIds] = useState<string[]>([]);
   const [creating, setCreating] = useState(false);
 
   // Edit user states
   const [editingId, setEditingId] = useState<string | null>(null);
   const [editRole, setEditRole] = useState<'user' | 'admin'>('user');
   const [editPassword, setEditPassword] = useState('');
+  const [editBranchIds, setEditBranchIds] = useState<string[]>([]);
   const [savingEdit, setSavingEdit] = useState(false);
 
   useEffect(() => {
@@ -43,6 +46,10 @@ export default function ManageUsersPage() {
 
       setToken(session.access_token);
       setAuthorized(true);
+
+      const { data: bData } = await supabase.from('branches').select('*').order('name');
+      setBranches(bData || []);
+
       await fetchUsers(session.access_token);
     }
 
@@ -63,6 +70,10 @@ export default function ManageUsersPage() {
     setLoadingList(false);
   }
 
+  const toggleBranch = (list: string[], setList: (v: string[]) => void, id: string) => {
+    setList(list.includes(id) ? list.filter((b) => b !== id) : [...list, id]);
+  };
+
   const handleCreateUser = async (e: React.FormEvent) => {
     e.preventDefault();
     if (creating) return;
@@ -74,7 +85,12 @@ export default function ManageUsersPage() {
         'Content-Type': 'application/json',
         Authorization: `Bearer ${token}`,
       },
-      body: JSON.stringify({ email, password, role }),
+      body: JSON.stringify({
+        email,
+        password,
+        role,
+        branch_ids: role === 'admin' ? [] : selectedBranchIds,
+      }),
     });
 
     const data = await res.json();
@@ -84,6 +100,7 @@ export default function ManageUsersPage() {
       setEmail('');
       setPassword('');
       setRole('user');
+      setSelectedBranchIds([]);
       await fetchUsers(token);
     }
     setCreating(false);
@@ -104,6 +121,7 @@ export default function ManageUsersPage() {
         email: user.email,
         role: editRole,
         password: editPassword,
+        branch_ids: editRole === 'admin' ? [] : editBranchIds,
       }),
     });
 
@@ -140,6 +158,14 @@ export default function ManageUsersPage() {
     }
   };
 
+  const getBranchNames = (ids: string[]) => {
+    if (!ids || ids.length === 0) return 'None assigned';
+    return ids
+      .map((id) => branches.find((b) => b.id === id)?.name)
+      .filter(Boolean)
+      .join(', ');
+  };
+
   if (!authorized) {
     return (
       <div className="min-h-[80vh] flex items-center justify-center text-gray-500 dark:text-gray-400">
@@ -149,7 +175,7 @@ export default function ManageUsersPage() {
   }
 
   return (
-    <main className="max-w-2xl mx-auto p-6 space-y-6">
+    <main className="max-w-3xl mx-auto p-6 space-y-6">
       <div className="flex justify-between items-center">
         <Link
           href="/"
@@ -196,6 +222,39 @@ export default function ManageUsersPage() {
             <option value="admin">Role: Admin</option>
           </select>
         </div>
+
+        {/* Multi-Branch Assignment Checkboxes */}
+        {role === 'user' && (
+          <div className="space-y-2 pt-1">
+            <label className="block text-xs font-semibold uppercase tracking-wider text-gray-500 dark:text-gray-400">
+              Assign Editable Branches
+            </label>
+            <div className="flex flex-wrap gap-2">
+              {branches.map((b) => {
+                const checked = selectedBranchIds.includes(b.id);
+                return (
+                  <label
+                    key={b.id}
+                    className={`flex items-center gap-2 text-xs px-3 py-1.5 rounded-lg border cursor-pointer transition ${
+                      checked
+                        ? 'bg-amber-50 dark:bg-amber-950/50 border-amber-400 dark:border-amber-700 text-amber-800 dark:text-amber-200 font-semibold'
+                        : 'bg-gray-50 dark:bg-neutral-800 border-gray-200 dark:border-neutral-700 text-gray-700 dark:text-gray-300'
+                    }`}
+                  >
+                    <input
+                      type="checkbox"
+                      checked={checked}
+                      onChange={() => toggleBranch(selectedBranchIds, setSelectedBranchIds, b.id)}
+                      className="accent-amber-600"
+                    />
+                    <span>{b.name}</span>
+                  </label>
+                );
+              })}
+            </div>
+          </div>
+        )}
+
         <button
           type="submit"
           disabled={creating}
@@ -212,13 +271,14 @@ export default function ManageUsersPage() {
             <tr>
               <th className="p-3.5 text-sm font-semibold text-gray-700 dark:text-gray-300">Email</th>
               <th className="p-3.5 text-sm font-semibold text-gray-700 dark:text-gray-300">Role</th>
+              <th className="p-3.5 text-sm font-semibold text-gray-700 dark:text-gray-300">Assigned Branches</th>
               <th className="p-3.5 text-sm font-semibold text-gray-700 dark:text-gray-300 text-right">Actions</th>
             </tr>
           </thead>
           <tbody>
             {loadingList ? (
               <tr>
-                <td colSpan={3} className="p-6 text-center text-gray-500 dark:text-gray-400">
+                <td colSpan={4} className="p-6 text-center text-gray-500 dark:text-gray-400">
                   Loading users...
                 </td>
               </tr>
@@ -228,7 +288,7 @@ export default function ManageUsersPage() {
                 return (
                   <tr
                     key={u.id}
-                    className="border-b dark:border-neutral-800 last:border-b-0 hover:bg-gray-50 dark:hover:bg-neutral-800/50"
+                    className="border-b dark:border-neutral-800 last:border-b-0 hover:bg-gray-50 dark:hover:bg-neutral-800/50 align-top"
                   >
                     <td className="p-3.5 text-gray-800 dark:text-gray-200 text-sm">
                       <div>{u.email}</div>
@@ -266,6 +326,40 @@ export default function ManageUsersPage() {
                       )}
                     </td>
 
+                    <td className="p-3.5 text-sm text-gray-600 dark:text-gray-300">
+                      {isEditing ? (
+                        editRole === 'admin' ? (
+                          <span className="text-xs italic text-gray-400">All branches (Admin)</span>
+                        ) : (
+                          <div className="flex flex-wrap gap-1.5">
+                            {branches.map((b) => {
+                              const checked = editBranchIds.includes(b.id);
+                              return (
+                                <label
+                                  key={b.id}
+                                  className="flex items-center gap-1 text-xs px-2 py-1 rounded border border-gray-300 dark:border-neutral-700 bg-white dark:bg-neutral-800 cursor-pointer"
+                                >
+                                  <input
+                                    type="checkbox"
+                                    checked={checked}
+                                    onChange={() =>
+                                      toggleBranch(editBranchIds, setEditBranchIds, b.id)
+                                    }
+                                    className="accent-amber-600"
+                                  />
+                                  <span>{b.name}</span>
+                                </label>
+                              );
+                            })}
+                          </div>
+                        )
+                      ) : u.role === 'admin' ? (
+                        <span className="text-xs italic text-gray-400">All branches</span>
+                      ) : (
+                        <span className="text-xs">{getBranchNames(u.branch_ids)}</span>
+                      )}
+                    </td>
+
                     <td className="p-3.5 text-right space-x-3 whitespace-nowrap">
                       {isEditing ? (
                         <>
@@ -292,6 +386,7 @@ export default function ManageUsersPage() {
                             onClick={() => {
                               setEditingId(u.id);
                               setEditRole(u.role);
+                              setEditBranchIds(u.branch_ids || []);
                               setEditPassword('');
                             }}
                             className="text-xs text-blue-600 dark:text-blue-400 hover:underline font-medium cursor-pointer"
