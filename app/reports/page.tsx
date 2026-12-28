@@ -6,6 +6,11 @@ import jsPDF from 'jspdf';
 import autoTable from 'jspdf-autotable';
 import { supabase } from '@/lib/supabase';
 
+import { Capacitor } from '@capacitor/core';
+import { Filesystem, Directory } from '@capacitor/filesystem';
+import { Share } from '@capacitor/share';
+
+
 interface MonthOption {
   value: string;
   label: string;
@@ -293,11 +298,22 @@ export default function ReportsPage() {
           : `Grocery-Report-${fromDate}-to-${toDate}.pdf`;
 
       const isAndroidWebView = /wv|Android.*Version\/[\d.]+/i.test(navigator.userAgent);
-      if (isAndroidWebView) {
-        window.open(doc.output('bloburl'), '_blank');
-      } else {
-        doc.save(fileName);
-      }
+         if (Capacitor.isNativePlatform()) {
+          const base64Data = doc.output('datauristring').split(',')[1];
+          const savedFile = await Filesystem.writeFile({
+            path: fileName,
+            data: base64Data,
+            directory: Directory.Cache,
+          });
+
+          await Share.share({
+            title: fileName,
+            url: savedFile.uri,
+            dialogTitle: 'Save or Share Grocery Report',
+          });
+        } else {
+          doc.save(fileName);
+        }
     } catch (err: any) {
       alert('Failed to generate PDF: ' + (err?.message || 'Unknown error'));
     } finally {
