@@ -62,7 +62,7 @@ function StockReport() {
       setLoading(true);
       const { data } = await supabase
         .from('daily_stock')
-        .select('quantity, unit_price, total_price, stock_date, grocery_items(name, unit)')
+        .select('quantity, unit_price, total_price, receipt_date, supplier, stock_date, grocery_items(category, name, unit)')
         .eq('branch_id', selectedBranch)
         .eq('stock_date', date);
 
@@ -154,30 +154,25 @@ function StockReport() {
             <table className="w-full text-left border-collapse">
               <thead className="bg-gray-100 dark:bg-neutral-800 border-b dark:border-neutral-700">
                 <tr>
-                  <th className="p-3.5 text-sm font-semibold text-gray-700 dark:text-gray-300">
-                    Grocery Item
-                  </th>
-                  <th className="p-3.5 text-sm font-semibold text-gray-700 dark:text-gray-300 text-right">
-                    Price / Unit
-                  </th>
-                  <th className="p-3.5 text-sm font-semibold text-gray-700 dark:text-gray-300 text-right">
-                    Quantity
-                  </th>
-                  <th className="p-3.5 text-sm font-semibold text-gray-700 dark:text-gray-300 text-right">
-                    Total Price
-                  </th>
+                  <th className="p-3 text-xs font-bold uppercase text-gray-700 dark:text-gray-300">Category</th>
+                  <th className="p-3 text-xs font-bold uppercase text-gray-700 dark:text-gray-300">Item</th>
+                  <th className="p-3 text-xs font-bold uppercase text-gray-700 dark:text-gray-300 text-right">Price/Unit</th>
+                  <th className="p-3 text-xs font-bold uppercase text-gray-700 dark:text-gray-300 text-right">Qty</th>
+                  <th className="p-3 text-xs font-bold uppercase text-gray-700 dark:text-gray-300 text-right">Total</th>
+                  <th className="p-3 text-xs font-bold uppercase text-gray-700 dark:text-gray-300">Receipt Date</th>
+                  <th className="p-3 text-xs font-bold uppercase text-gray-700 dark:text-gray-300">Supplier</th>
                 </tr>
               </thead>
               <tbody>
                 {loading ? (
                   <tr>
-                    <td colSpan={4} className="p-6 text-center text-gray-500 dark:text-gray-400">
+                    <td colSpan={7} className="p-6 text-center text-gray-500 dark:text-gray-400">
                       Loading stock data...
                     </td>
                   </tr>
                 ) : stockData.length === 0 ? (
                   <tr>
-                    <td colSpan={4} className="p-6 text-center text-gray-500 dark:text-gray-400">
+                    <td colSpan={7} className="p-6 text-center text-gray-500 dark:text-gray-400">
                       No stock updated for this branch on {date}.
                     </td>
                   </tr>
@@ -185,22 +180,29 @@ function StockReport() {
                   stockData.map((row, index) => (
                     <tr
                       key={index}
-                      className="border-b dark:border-neutral-800 last:border-b-0 hover:bg-gray-50 dark:hover:bg-neutral-800/50"
+                      className="border-b dark:border-neutral-800 last:border-b-0 hover:bg-gray-50 dark:hover:bg-neutral-800/50 text-sm"
                     >
-                      <td className="p-3.5 text-gray-800 dark:text-gray-200">
-                        {row.grocery_items?.name}
+                      <td className="p-3 text-xs font-semibold text-purple-600 dark:text-purple-400">
+                        {row.grocery_items?.category || 'General'}
                       </td>
-                      <td className="p-3.5 text-right text-gray-600 dark:text-gray-300">
+                      <td className="p-3 font-medium text-gray-800 dark:text-gray-200">
+                        {row.grocery_items?.name || '—'}
+                      </td>
+                      <td className="p-3 text-right text-gray-600 dark:text-gray-300">
                         ₹{Number(row.unit_price || 0).toFixed(2)}
                       </td>
-                      <td className="p-3.5 text-right font-medium text-gray-900 dark:text-white">
+                      <td className="p-3 text-right font-medium text-gray-900 dark:text-white">
                         {row.quantity}{' '}
-                        <span className="text-xs font-normal text-gray-500 dark:text-gray-400">
-                          {row.grocery_items?.unit}
-                        </span>
+                        <span className="text-xs font-normal text-gray-500">{row.grocery_items?.unit}</span>
                       </td>
-                      <td className="p-3.5 text-right font-semibold text-gray-900 dark:text-white">
+                      <td className="p-3 text-right font-semibold text-gray-900 dark:text-white">
                         ₹{Number(row.total_price || 0).toFixed(2)}
+                      </td>
+                      <td className="p-3 text-xs text-gray-600 dark:text-gray-300">
+                        {row.receipt_date || '—'}
+                      </td>
+                      <td className="p-3 text-xs text-gray-600 dark:text-gray-300">
+                        {row.supplier || '—'}
                       </td>
                     </tr>
                   ))
@@ -209,19 +211,18 @@ function StockReport() {
               {stockData.length > 0 && (
                 <tfoot className="bg-gray-50 dark:bg-neutral-800/80 border-t dark:border-neutral-700">
                   <tr>
-                    <td
-                      colSpan={3}
-                      className="p-3.5 text-sm font-bold text-gray-700 dark:text-gray-300 text-right"
-                    >
+                    <td colSpan={4} className="p-3 text-sm font-bold text-gray-700 dark:text-gray-300 text-right">
                       Grand Total:
                     </td>
-                    <td className="p-3.5 text-right font-bold text-emerald-600 dark:text-emerald-400">
+                    <td className="p-3 text-right font-bold text-emerald-600 dark:text-emerald-400">
                       ₹{grandTotal.toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
                     </td>
+                    <td colSpan={2}></td>
                   </tr>
                 </tfoot>
               )}
             </table>
+
           </div>
         </>
       )}

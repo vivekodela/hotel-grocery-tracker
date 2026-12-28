@@ -142,7 +142,7 @@ export default function ReportsPage() {
     try {
       const { data: rawRows, error } = await supabase
         .from('daily_stock')
-        .select('branch_id, item_id, quantity, unit_price, total_price, stock_date, grocery_items(name, unit)')
+        .select('branch_id, item_id, quantity, unit_price, total_price, stock_date, grocery_items(category, name, unit)')
         .in('branch_id', selectedBranchIds)
         .gte('stock_date', fromDate)
         .lte('stock_date', toDate)
@@ -187,16 +187,18 @@ export default function ReportsPage() {
         const branchRows = rows.filter((r) => r.branch_id === branch.id);
         if (branchRows.length === 0) continue;
 
-        const itemMap = new Map<
+                const itemMap = new Map<
           string,
-          { name: string; unit: string; totalQty: number; totalCost: number }
+          { category: string; subItem: string; unit: string; totalQty: number; totalCost: number }
         >();
 
         branchRows.forEach((r: any) => {
-          const itemName = r.grocery_items?.name || 'Unknown Item';
+          const itemCategory = r.grocery_items?.category || 'General';
+          const itemSubItem = r.grocery_items?.name || '—';
           const itemUnit = r.grocery_items?.unit || '';
           const existing = itemMap.get(r.item_id) || {
-            name: itemName,
+            category: itemCategory,
+            subItem: itemSubItem,
             unit: itemUnit,
             totalQty: 0,
             totalCost: 0,
@@ -207,12 +209,15 @@ export default function ReportsPage() {
         });
 
         const tableBody = Array.from(itemMap.values())
-          .sort((a, b) => a.name.localeCompare(b.name))
+          .sort((a, b) =>
+            a.category.localeCompare(b.category) || a.subItem.localeCompare(b.subItem)
+          )
           .map((item, idx) => {
             const avgRate = item.totalQty > 0 ? item.totalCost / item.totalQty : 0;
             return [
               idx + 1,
-              item.name,
+              item.category,
+              item.subItem,
               `${item.totalQty} ${item.unit}`,
               `Rs. ${avgRate.toFixed(2)}`,
               `Rs. ${item.totalCost.toLocaleString('en-IN', {
@@ -221,6 +226,7 @@ export default function ReportsPage() {
               })}`,
             ];
           });
+
 
         const branchTotal = Array.from(itemMap.values()).reduce((s, i) => s + i.totalCost, 0);
         overallGrandTotal += branchTotal;
@@ -235,12 +241,13 @@ export default function ReportsPage() {
         doc.setFont('helvetica', 'bold');
         doc.text(`Branch: ${branch.name}`, 14, currentY);
 
-        autoTable(doc, {
+                autoTable(doc, {
           startY: currentY + 3,
-          head: [['#', 'Grocery Item', 'Total Quantity', 'Avg Rate / Unit', 'Total Amount']],
+          head: [['#', 'Category', 'Sub-Item', 'Total Quantity', 'Avg Rate / Unit', 'Total Amount']],
           body: tableBody,
           foot: [
             [
+              '',
               '',
               '',
               '',
@@ -261,13 +268,14 @@ export default function ReportsPage() {
             fontSize: 9,
           },
           columnStyles: {
-            0: { halign: 'center', cellWidth: 12 },
-            2: { halign: 'right' },
+            0: { halign: 'center', cellWidth: 10 },
             3: { halign: 'right' },
             4: { halign: 'right' },
+            5: { halign: 'right' },
           },
           margin: { left: 14, right: 14 },
         });
+
 
         currentY = (doc as any).lastAutoTable.finalY + 12;
       }

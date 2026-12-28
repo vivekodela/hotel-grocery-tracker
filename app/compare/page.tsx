@@ -397,7 +397,7 @@ export default function CompareBranchesPage() {
                     className="hover:bg-gray-50/80 dark:hover:bg-neutral-800/40 transition-colors"
                   >
                     <td className="py-2 px-3 text-sm font-medium text-gray-800 dark:text-gray-200 sticky left-0 bg-white dark:bg-neutral-900 z-10 whitespace-nowrap">
-                      {item.name}{' '}
+                      {item.name ? `${item.category} - ${item.name}` : item.category}
                       <span className="text-xs font-normal text-gray-400">({item.unit})</span>
                     </td>
 

@@ -9,6 +9,8 @@ type StockEntry = {
   unitPrice: string;
   quantity: string;
   totalPrice: string;
+  receiptDate: string;
+  supplier: string;
 };
 
 function UploadStockForm() {
@@ -49,12 +51,14 @@ function UploadStockForm() {
         .eq('key', 'stock_lock_date')
         .maybeSingle();
 
-      if (setting?.value) {
-        setLockDate(setting.value);
-      }
+      if (setting?.value) setLockDate(setting.value);
 
       const { data: bData } = await supabase.from('branches').select('*').order('name');
-      const { data: iData } = await supabase.from('grocery_items').select('*').order('name');
+      const { data: iData } = await supabase
+        .from('grocery_items')
+        .select('*')
+        .order('category', { ascending: true })
+        .order('name', { ascending: true });
 
       const filteredBranches = adminUser
         ? bData || []
@@ -83,7 +87,7 @@ function UploadStockForm() {
       try {
         const { data } = await supabase
           .from('daily_stock')
-          .select('item_id, quantity, unit_price, total_price')
+          .select('item_id, quantity, unit_price, total_price, receipt_date, supplier')
           .eq('branch_id', selectedBranch)
           .eq('stock_date', date);
 
@@ -94,6 +98,8 @@ function UploadStockForm() {
               unitPrice: row.unit_price ? String(row.unit_price) : '',
               quantity: row.quantity !== null ? String(row.quantity) : '',
               totalPrice: row.total_price ? String(row.total_price) : '',
+              receiptDate: row.receipt_date || '',
+              supplier: row.supplier || '',
             };
           });
         }
@@ -111,19 +117,24 @@ function UploadStockForm() {
   const getNextDay = (iso: string) => {
     if (!iso) return undefined;
     const [y, m, d] = iso.split('-').map(Number);
-    const dt = new Date(y, m - 1, d + 1);
-    return dt.toLocaleDateString('en-CA');
+    return new Date(y, m - 1, d + 1).toLocaleDateString('en-CA');
   };
 
   const handleFieldChange = (
     itemId: string,
-    field: 'unitPrice' | 'quantity' | 'totalPrice',
+    field: keyof StockEntry,
     value: string
   ) => {
     if (isDateLocked) return;
 
     setEntries((prev) => {
-      const current = prev[itemId] || { unitPrice: '', quantity: '', totalPrice: '' };
+      const current = prev[itemId] || {
+        unitPrice: '',
+        quantity: '',
+        totalPrice: '',
+        receiptDate: '',
+        supplier: '',
+      };
       const updated = { ...current, [field]: value };
 
       if (field === 'unitPrice' || field === 'quantity') {
@@ -141,6 +152,14 @@ function UploadStockForm() {
     });
   };
 
+  // Group items by required Parent Category
+  const groupedItems = items.reduce((acc: { [cat: string]: any[] }, item) => {
+    const cat = item.category;
+    if (!acc[cat]) acc[cat] = [];
+    acc[cat].push(item);
+    return acc;
+  }, {});
+
   const grandTotal = items.reduce((sum, item) => {
     const val = parseFloat(entries[item.id]?.totalPrice || '0');
     return sum + (isNaN(val) ? 0 : val);
@@ -155,7 +174,14 @@ function UploadStockForm() {
       const records = items
         .filter((item) => {
           const entry = entries[item.id];
-          return entry && (entry.quantity !== '' || entry.unitPrice !== '' || entry.totalPrice !== '');
+          return (
+            entry &&
+            (entry.quantity !== '' ||
+              entry.unitPrice !== '' ||
+              entry.totalPrice !== '' ||
+              entry.receiptDate !== '' ||
+              entry.supplier.trim() !== '')
+          );
         })
         .map((item) => {
           const entry = entries[item.id];
@@ -170,6 +196,8 @@ function UploadStockForm() {
             unit_price: price,
             quantity: qty,
             total_price: total,
+            receipt_date: entry.receiptDate || null,
+            supplier: entry.supplier.trim(),
             stock_date: date,
           };
         });
@@ -197,26 +225,16 @@ function UploadStockForm() {
   };
 
   return (
-    <main className="max-w-3xl mx-auto p-6">
+    <main className="max-w-5xl mx-auto p-6">
       <div className="flex justify-between items-center mb-6">
         <Link
           href="/"
           aria-label="Home"
           title="Home"
-          className="p-2 rounded-lg border border-gray-200 dark:border-neutral-800 bg-white dark:bg-neutral-900 text-gray-600 dark:text-gray-300 hover:text-blue-600 dark:hover:text-blue-400 hover:border-blue-300 dark:hover:border-blue-700 shadow-sm transition"
+          className="p-2 rounded-lg border border-gray-200 dark:border-neutral-800 bg-white dark:bg-neutral-900 text-gray-600 dark:text-gray-300 hover:text-blue-600 shadow-sm transition"
         >
-          <svg
-            className="w-5 h-5"
-            fill="none"
-            stroke="currentColor"
-            strokeWidth={2}
-            viewBox="0 0 24 24"
-          >
-            <path
-              strokeLinecap="round"
-              strokeLinejoin="round"
-              d="M3 12l2-2m0 0l7-7 7 7M5 10v10a1 1 0 001 1h3m10-11l2 2m-2-2v10a1 1 0 01-1 1h-3m-6 0a1 1 0 001-1v-4a1 1 0 011-1h2a1 1 0 011 1v4a1 1 0 001 1m-6 0h6"
-            />
+          <svg className="w-5 h-5" fill="none" stroke="currentColor" strokeWidth={2} viewBox="0 0 24 24">
+            <path strokeLinecap="round" strokeLinejoin="round" d="M3 12l2-2m0 0l7-7 7 7M5 10v10a1 1 0 001 1h3m10-11l2 2m-2-2v10a1 1 0 01-1 1h-3m-6 0a1 1 0 001-1v-4a1 1 0 011-1h2a1 1 0 011 1v4a1 1 0 001 1m-6 0h6" />
           </svg>
         </Link>
         <h1 className="text-xl font-bold dark:text-white">Upload / Edit Stock</h1>
@@ -261,7 +279,7 @@ function UploadStockForm() {
 
             <div>
               <label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-1">
-                Date
+                Stock Date
               </label>
               <input
                 type="date"
@@ -276,102 +294,126 @@ function UploadStockForm() {
 
           {isDateLocked && (
             <div className="bg-red-50 dark:bg-red-950/50 border border-red-200 dark:border-red-900 rounded-xl p-3.5 text-xs text-red-700 dark:text-red-300">
-              Entries on or before <strong>{lockDate}</strong> have been locked by Admin. Select a later date to enter or edit stock.
+              Entries on or before <strong>{lockDate}</strong> have been locked by Admin.
             </div>
           )}
 
-          <div className="space-y-3">
-            <div className="flex justify-between items-center border-b dark:border-neutral-800 pb-2">
-              <h2 className="font-semibold text-gray-800 dark:text-gray-200">
-                Stock &amp; Cost Details
-              </h2>
-              {fetchingExisting && (
-                <span className="text-xs text-blue-600 dark:text-blue-400">
-                  Checking existing records...
-                </span>
-              )}
-            </div>
+          {/* Column Headers (Desktop) */}
+          <div className="hidden lg:grid lg:grid-cols-12 gap-2.5 text-xs font-semibold uppercase tracking-wider text-gray-500 dark:text-gray-400 px-2 pb-2 border-b dark:border-neutral-800">
+            <div className="col-span-3">Item / Sub-type</div>
+            <div className="col-span-2 text-right">Price / Unit</div>
+            <div className="col-span-1 text-right">Qty</div>
+            <div className="col-span-2 text-right">Total Price</div>
+            <div className="col-span-2">Receipt Date</div>
+            <div className="col-span-2">Supplier</div>
+          </div>
 
-            <div className="hidden sm:grid sm:grid-cols-12 gap-3 text-xs font-semibold uppercase tracking-wider text-gray-500 dark:text-gray-400 px-1">
-              <div className="col-span-5">Grocery Item</div>
-              <div className="col-span-2 text-right">Price / Unit</div>
-              <div className="col-span-2 text-right">Quantity</div>
-              <div className="col-span-3 text-right">Total Price</div>
-            </div>
-
-            {items.map((item) => {
-              const entry = entries[item.id] || { unitPrice: '', quantity: '', totalPrice: '' };
-              return (
-                <div
-                  key={item.id}
-                  className="grid grid-cols-1 sm:grid-cols-12 gap-2 sm:gap-3 items-center py-2 border-b border-gray-100 dark:border-neutral-800/80 last:border-b-0"
-                >
-                  <div className="sm:col-span-5 text-gray-800 dark:text-gray-200 font-medium">
-                    {item.name}{' '}
-                    <span className="text-gray-500 dark:text-gray-400 text-xs font-normal">
-                      ({item.unit})
-                    </span>
-                  </div>
-
-                  <div className="sm:col-span-2">
-                    <label className="block sm:hidden text-xs text-gray-500 mb-0.5">
-                      Price / Unit
-                    </label>
-                    <input
-                      type="number"
-                      step="0.01"
-                      min="0"
-                      placeholder="0.00"
-                      disabled={isDateLocked}
-                      value={entry.unitPrice}
-                      onChange={(e) => handleFieldChange(item.id, 'unitPrice', e.target.value)}
-                      className="w-full border border-gray-300 dark:border-neutral-700 rounded-lg p-2 text-right bg-white dark:bg-neutral-800 text-gray-900 dark:text-white text-sm disabled:opacity-50"
-                    />
-                  </div>
-
-                  <div className="sm:col-span-2">
-                    <label className="block sm:hidden text-xs text-gray-500 mb-0.5">
-                      Quantity ({item.unit})
-                    </label>
-                    <input
-                      type="number"
-                      step="0.01"
-                      min="0"
-                      placeholder="0"
-                      disabled={isDateLocked}
-                      value={entry.quantity}
-                      onChange={(e) => handleFieldChange(item.id, 'quantity', e.target.value)}
-                      className="w-full border border-gray-300 dark:border-neutral-700 rounded-lg p-2 text-right bg-white dark:bg-neutral-800 text-gray-900 dark:text-white text-sm disabled:opacity-50"
-                    />
-                  </div>
-
-                  <div className="sm:col-span-3">
-                    <label className="block sm:hidden text-xs text-gray-500 mb-0.5">
-                      Total Price
-                    </label>
-                    <input
-                      type="number"
-                      step="0.01"
-                      min="0"
-                      placeholder="0.00"
-                      disabled={isDateLocked}
-                      value={entry.totalPrice}
-                      onChange={(e) => handleFieldChange(item.id, 'totalPrice', e.target.value)}
-                      className="w-full border border-gray-300 dark:border-neutral-700 rounded-lg p-2 text-right font-semibold bg-gray-50 dark:bg-neutral-800/90 text-gray-900 dark:text-white text-sm disabled:opacity-50"
-                    />
-                  </div>
+          {/* Grouped by Parent Category */}
+          <div className="space-y-6">
+            {Object.entries(groupedItems).map(([categoryName, categoryItems]) => (
+              <div key={categoryName} className="space-y-2">
+                <div className="px-3 py-1.5 rounded-lg bg-purple-50 dark:bg-purple-950/40 border border-purple-100 dark:border-purple-900/50 text-xs font-bold uppercase tracking-wider text-purple-700 dark:text-purple-300">
+                  {categoryName}
                 </div>
-              );
-            })}
 
-            <div className="flex justify-between items-center pt-3 border-t border-gray-200 dark:border-neutral-800">
-              <span className="text-sm font-bold text-gray-700 dark:text-gray-300">
-                Total Stock Value
-              </span>
-              <span className="text-lg font-bold text-emerald-600 dark:text-emerald-400">
-                ₹{grandTotal.toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
-              </span>
-            </div>
+                {categoryItems.map((item) => {
+                  const entry = entries[item.id] || {
+                    unitPrice: '',
+                    quantity: '',
+                    totalPrice: '',
+                    receiptDate: '',
+                    supplier: '',
+                  };
+                  return (
+                    <div
+                      key={item.id}
+                      className="grid grid-cols-1 lg:grid-cols-12 gap-2.5 items-center py-2 px-1 border-b border-gray-100 dark:border-neutral-800/80 last:border-b-0"
+                    >
+                      <div className="lg:col-span-3 text-gray-800 dark:text-gray-200 font-medium text-sm">
+                        {item.name || item.category}{' '}
+                        <span className="text-gray-500 dark:text-gray-400 text-xs font-normal">
+                          ({item.unit})
+                        </span>
+                      </div>
+
+                      <div className="lg:col-span-2">
+                        <label className="block lg:hidden text-xs text-gray-500 mb-0.5">Price / Unit</label>
+                        <input
+                          type="number"
+                          step="0.01"
+                          min="0"
+                          placeholder="0.00"
+                          disabled={isDateLocked}
+                          value={entry.unitPrice}
+                          onChange={(e) => handleFieldChange(item.id, 'unitPrice', e.target.value)}
+                          className="w-full border border-gray-300 dark:border-neutral-700 rounded-lg p-2 text-right bg-white dark:bg-neutral-800 text-gray-900 dark:text-white text-sm disabled:opacity-50"
+                        />
+                      </div>
+
+                      <div className="lg:col-span-1">
+                        <label className="block lg:hidden text-xs text-gray-500 mb-0.5">Qty</label>
+                        <input
+                          type="number"
+                          step="0.01"
+                          min="0"
+                          placeholder="0"
+                          disabled={isDateLocked}
+                          value={entry.quantity}
+                          onChange={(e) => handleFieldChange(item.id, 'quantity', e.target.value)}
+                          className="w-full border border-gray-300 dark:border-neutral-700 rounded-lg p-2 text-right bg-white dark:bg-neutral-800 text-gray-900 dark:text-white text-sm disabled:opacity-50"
+                        />
+                      </div>
+
+                      <div className="lg:col-span-2">
+                        <label className="block lg:hidden text-xs text-gray-500 mb-0.5">Total Price</label>
+                        <input
+                          type="number"
+                          step="0.01"
+                          min="0"
+                          placeholder="0.00"
+                          disabled={isDateLocked}
+                          value={entry.totalPrice}
+                          onChange={(e) => handleFieldChange(item.id, 'totalPrice', e.target.value)}
+                          className="w-full border border-gray-300 dark:border-neutral-700 rounded-lg p-2 text-right font-semibold bg-gray-50 dark:bg-neutral-800/90 text-gray-900 dark:text-white text-sm disabled:opacity-50"
+                        />
+                      </div>
+
+                      <div className="lg:col-span-2">
+                        <label className="block lg:hidden text-xs text-gray-500 mb-0.5">Receipt Date</label>
+                        <input
+                          type="date"
+                          disabled={isDateLocked}
+                          value={entry.receiptDate}
+                          onChange={(e) => handleFieldChange(item.id, 'receiptDate', e.target.value)}
+                          className="w-full border border-gray-300 dark:border-neutral-700 rounded-lg p-2 bg-white dark:bg-neutral-800 text-gray-900 dark:text-white text-xs dark:[color-scheme:dark] disabled:opacity-50"
+                        />
+                      </div>
+
+                      <div className="lg:col-span-2">
+                        <label className="block lg:hidden text-xs text-gray-500 mb-0.5">Supplier</label>
+                        <input
+                          type="text"
+                          placeholder="Supplier name"
+                          disabled={isDateLocked}
+                          value={entry.supplier}
+                          onChange={(e) => handleFieldChange(item.id, 'supplier', e.target.value)}
+                          className="w-full border border-gray-300 dark:border-neutral-700 rounded-lg p-2 bg-white dark:bg-neutral-800 text-gray-900 dark:text-white text-sm disabled:opacity-50"
+                        />
+                      </div>
+                    </div>
+                  );
+                })}
+              </div>
+            ))}
+          </div>
+
+          <div className="flex justify-between items-center pt-4 border-t border-gray-200 dark:border-neutral-800">
+            <span className="text-sm font-bold text-gray-700 dark:text-gray-300">
+              Total Stock Value
+            </span>
+            <span className="text-lg font-bold text-emerald-600 dark:text-emerald-400">
+              ₹{grandTotal.toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
+            </span>
           </div>
 
           <button
