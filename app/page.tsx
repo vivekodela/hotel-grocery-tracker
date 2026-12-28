@@ -101,9 +101,6 @@ export default function HomePage() {
             </div>
             <div>
               <h1 className="text-xl font-bold tracking-tight">Hotel Grocery Inventory</h1>
-              <p className="text-blue-100 text-xs mt-0.5">
-                Select a module below to manage daily branch stock
-              </p>
             </div>
           </div>
 
@@ -182,6 +179,30 @@ export default function HomePage() {
                   </div>
                 </div>
                 <span className="text-gray-400 group-hover:text-indigo-600 group-hover:translate-x-0.5 transition-all">
+                  →
+                </span>
+              </Link>
+
+                            {/* Reports Card */}
+              <Link
+                href="/reports"
+                className="group flex items-center gap-4 p-4 rounded-xl border border-gray-200 dark:border-neutral-800 bg-gray-50/70 dark:bg-neutral-800/50 hover:bg-teal-50/60 dark:hover:bg-teal-950/30 hover:border-teal-300 dark:hover:border-teal-800 transition-all shadow-sm hover:shadow"
+              >
+                <div className="w-11 h-11 rounded-xl bg-teal-600 text-white flex items-center justify-center shrink-0 group-hover:scale-105 transition-transform shadow-sm">
+                  <svg className="w-5 h-5" fill="none" stroke="currentColor" strokeWidth={2} viewBox="0 0 24 24">
+                    <path
+                      strokeLinecap="round"
+                      strokeLinejoin="round"
+                      d="M12 10v6m0 0l-3-3m3 3l3-3m2 8H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z"
+                    />
+                  </svg>
+                </div>
+                <div className="flex-1 text-left">
+                  <div className="font-semibold text-gray-900 dark:text-white group-hover:text-teal-700 dark:group-hover:text-teal-400 transition-colors">
+                    Reports
+                  </div>
+                </div>
+                <span className="text-gray-400 group-hover:text-teal-600 group-hover:translate-x-0.5 transition-all">
                   →
                 </span>
               </Link>
