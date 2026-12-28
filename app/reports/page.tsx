@@ -292,7 +292,12 @@ export default function ReportsPage() {
           ? `Grocery-Report-${[...selectedMonths].sort().join('_')}.pdf`
           : `Grocery-Report-${fromDate}-to-${toDate}.pdf`;
 
-      doc.save(fileName);
+      const isAndroidWebView = /wv|Android.*Version\/[\d.]+/i.test(navigator.userAgent);
+      if (isAndroidWebView) {
+        window.open(doc.output('bloburl'), '_blank');
+      } else {
+        doc.save(fileName);
+      }
     } catch (err: any) {
       alert('Failed to generate PDF: ' + (err?.message || 'Unknown error'));
     } finally {
