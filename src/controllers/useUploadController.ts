@@ -90,7 +90,6 @@ export function useUploadController() {
             unitPrice: row.unitPrice ? String(row.unitPrice) : '',
             quantity: row.quantity !== undefined ? String(row.quantity) : '',
             totalPrice: row.totalPrice ? String(row.totalPrice) : '',
-            receiptDate: row.receiptDate || '',
             supplier: row.supplier || '',
           };
         }
@@ -123,7 +122,6 @@ export function useUploadController() {
         unitPrice: '',
         quantity: '',
         totalPrice: '',
-        receiptDate: '',
         supplier: '',
       };
       const updated = { ...current, [field]: value };
@@ -171,7 +169,6 @@ export function useUploadController() {
             (entry.quantity !== '' ||
               entry.unitPrice !== '' ||
               entry.totalPrice !== '' ||
-              entry.receiptDate !== '' ||
               entry.supplier.trim() !== '')
           );
         })
@@ -188,7 +185,6 @@ export function useUploadController() {
             unit_price: price,
             quantity: qty,
             total_price: total,
-            receipt_date: entry.receiptDate || null,
             supplier: entry.supplier.trim() || null,
             stock_date: date,
           });
