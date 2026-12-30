@@ -4,33 +4,31 @@ import { useState } from 'react';
 import Link from 'next/link';
 import { useCompareController } from '@/controllers/useCompareController';
 
-const formatShortDate = (iso: string) => {
-  const [y, m, d] = iso.split('-').map(Number);
-  return new Date(y, m - 1, d).toLocaleDateString('en-IN', { day: '2-digit', month: 'short' });
-};
-
 export default function CompareBranchesPage() {
   const {
     branches,
     items,
     selectedBranchIds,
-    past30Days,
-    dateFilter,
-    setDateFilter,
+    past12Months,
+    selectedMonths,
     stockRows,
-    activeRows,
     selectedBranches,
     branchTotals,
     maxBranchTotal,
+    periodSummary,
     loading,
     toggleBranch,
+    toggleMonth,
+    toggleAllMonths,
   } = useCompareController();
 
   const [cardsMinimized, setCardsMinimized] = useState(false);
   const [filtersMinimized, setFiltersMinimized] = useState(false);
 
+  const chronologicalMonths = [...past12Months].reverse();
+
   return (
-    <main className="max-w-7xl mx-auto p-4 sm:p-6 space-y-4">
+    <main className="w-full px-4 sm:px-8 py-4 sm:py-6 space-y-4">
       <div className="flex flex-wrap justify-between items-center gap-3">
         <Link
           href="/"
@@ -42,7 +40,7 @@ export default function CompareBranchesPage() {
             <path strokeLinecap="round" strokeLinejoin="round" d="M3 12l2-2m0 0l7-7 7 7M5 10v10a1 1 0 001 1h3m10-11l2 2m-2-2v10a1 1 0 01-1 1h-3m-6 0a1 1 0 001-1v-4a1 1 0 011-1h2a1 1 0 011 1v4a1 1 0 001 1m-6 0h6" />
           </svg>
         </Link>
-        <h1 className="text-xl font-bold dark:text-white">Compare Branches (Past 30 Days)</h1>
+        <h1 className="text-xl font-bold dark:text-white">Compare Branches</h1>
         <Link href="/view" className="text-sm text-blue-600 dark:text-blue-400 hover:underline font-medium">
           Single Branch View →
         </Link>
@@ -58,7 +56,7 @@ export default function CompareBranchesPage() {
             {filtersMinimized && (
               <span className="text-gray-500 dark:text-gray-400">
                 • <strong className="text-indigo-600 dark:text-indigo-400">{selectedBranches.map((b) => b.name).join(', ') || 'None'}</strong>
-                {' '}• <strong className="text-emerald-600 dark:text-emerald-400">{dateFilter === 'ALL_30_DAYS' ? 'All 30 Days Combined' : formatShortDate(dateFilter)}</strong>
+                {' '}• <strong className="text-emerald-600 dark:text-emerald-400">{periodSummary}</strong>
               </span>
             )}
           </div>
@@ -75,7 +73,7 @@ export default function CompareBranchesPage() {
           <div className="p-4 space-y-4">
             <div>
               <span className="text-xs font-bold uppercase tracking-wider text-gray-500 dark:text-gray-400">
-                1. Select Branches to Compare ({selectedBranchIds.length}/5 max)
+                Select Branches to Compare ({selectedBranchIds.length}/5 max)
               </span>
               <div className="flex flex-wrap gap-2 mt-2">
                 {branches.map((b) => {
@@ -103,49 +101,51 @@ export default function CompareBranchesPage() {
               </div>
             </div>
 
-            <div className="pt-3 border-t border-gray-100 dark:border-neutral-800">
-              <span className="text-xs font-bold uppercase tracking-wider text-gray-500 dark:text-gray-400 block mb-2">
-                2. Date Window (Past 30 Days)
-              </span>
-              <div className="flex flex-wrap gap-1.5">
+            <div className="pt-3 border-t border-gray-100 dark:border-neutral-800 space-y-2.5">
+              <div className="flex justify-between items-center">
+                <span className="text-xs font-medium text-gray-600 dark:text-gray-400">
+                  CHOOSE MONTHS ({selectedMonths.length} selected)
+                </span>
                 <button
                   type="button"
-                  onClick={() => setDateFilter('ALL_30_DAYS')}
-                  className={`text-xs px-3 py-1.5 rounded-lg font-semibold transition cursor-pointer ${
-                    dateFilter === 'ALL_30_DAYS'
-                      ? 'bg-emerald-600 text-white shadow-sm'
-                      : 'bg-gray-100 dark:bg-neutral-800 text-gray-700 dark:text-gray-300 hover:bg-gray-200 dark:hover:bg-neutral-700'
-                  }`}
+                  onClick={toggleAllMonths}
+                  className="text-xs text-teal-600 dark:text-teal-400 hover:underline font-semibold cursor-pointer"
                 >
-                  All 30 Days Combined
+                  {selectedMonths.length === past12Months.length ? 'Clear' : 'Select All 12'}
                 </button>
-                {past30Days.map((d, idx) => (
-                  <button
-                    key={d}
-                    type="button"
-                    onClick={() => setDateFilter(d)}
-                    className={`text-xs px-2.5 py-1.5 rounded-lg font-medium transition cursor-pointer ${
-                      dateFilter === d
-                        ? 'bg-blue-600 text-white shadow-sm'
-                        : 'bg-gray-100 dark:bg-neutral-800 text-gray-600 dark:text-gray-300 hover:bg-gray-200 dark:hover:bg-neutral-700'
-                    }`}
-                  >
-                    {idx === 0 ? `Today (${formatShortDate(d)})` : formatShortDate(d)}
-                  </button>
-                ))}
+              </div>
+
+              <div className="grid grid-cols-3 sm:grid-cols-6 gap-2">
+                {past12Months.map((m) => {
+                  const isSelected = selectedMonths.includes(m.value);
+                  return (
+                    <button
+                      key={m.value}
+                      type="button"
+                      onClick={() => toggleMonth(m.value)}
+                      className={`text-xs py-2 px-2.5 rounded-lg border font-medium transition cursor-pointer text-center ${
+                        isSelected
+                          ? 'bg-blue-600 border-blue-600 text-white shadow-sm'
+                          : 'bg-gray-50 dark:bg-neutral-800 border-gray-300 dark:border-neutral-700 text-gray-700 dark:text-gray-200 hover:border-blue-400'
+                      }`}
+                    >
+                      {isSelected ? '✓ ' : ''}{m.label}
+                    </button>
+                  );
+                })}
               </div>
             </div>
           </div>
         )}
       </div>
 
-      {/* Collapsible Branch Spend & Sparkline Cards */}
+      {/* Collapsible Branch Spend & Monthly Sparkline Cards */}
       {selectedBranches.length > 0 && (
         <div className="bg-white dark:bg-neutral-900 border border-gray-200/80 dark:border-neutral-800 rounded-xl shadow-sm overflow-hidden">
           <div className="px-4 py-2.5 bg-gray-50 dark:bg-neutral-800/60 border-b border-gray-100 dark:border-neutral-800 flex justify-between items-center">
             <div className="flex items-center gap-3">
               <span className="text-xs font-bold uppercase tracking-wider text-gray-600 dark:text-gray-300">
-                Branch Spend Overview ({dateFilter === 'ALL_30_DAYS' ? 'Last 30 Days' : formatShortDate(dateFilter)})
+                Branch Spend Overview ({selectedMonths.length} {selectedMonths.length === 1 ? 'Month' : 'Months'})
               </span>
               {cardsMinimized && (
                 <div className="hidden md:flex items-center gap-3 text-xs">
@@ -174,11 +174,13 @@ export default function CompareBranchesPage() {
               {selectedBranches.map((branch) => {
                 const totalSpend = branchTotals.find((t) => t.id === branch.id)?.total || 0;
                 const pctOfMax = Math.round((totalSpend / maxBranchTotal) * 100);
-                const all30BranchRows = stockRows.filter((r) => r.branchId === branch.id);
-                const dailyTotals = [...past30Days].reverse().map((day) =>
-                  all30BranchRows.filter((r) => r.stockDate === day).reduce((s, r) => s + r.totalPrice, 0)
+                const branchRows = stockRows.filter((r) => r.branchId === branch.id);
+                const monthlyTotals = chronologicalMonths.map((m) =>
+                  branchRows
+                    .filter((r) => r.stockDate.startsWith(m.value))
+                    .reduce((s, r) => s + r.totalPrice, 0)
                 );
-                const maxDay = Math.max(...dailyTotals, 1);
+                const maxMonth = Math.max(...monthlyTotals, 1);
 
                 return (
                   <div key={branch.id} className="border border-gray-200/80 dark:border-neutral-800 rounded-xl p-3.5 bg-gray-50/40 dark:bg-neutral-900 flex flex-col justify-between space-y-2.5">
@@ -186,7 +188,7 @@ export default function CompareBranchesPage() {
                       <div className="flex justify-between items-start gap-2">
                         <h2 className="font-bold text-sm text-gray-900 dark:text-white truncate">{branch.name}</h2>
                         <span className="text-[10px] px-2 py-0.5 rounded bg-indigo-50 dark:bg-indigo-950 text-indigo-600 dark:text-indigo-300 font-semibold shrink-0">
-                          {dateFilter === 'ALL_30_DAYS' ? '30d Total' : formatShortDate(dateFilter)}
+                          {selectedMonths.length}m Total
                         </span>
                       </div>
                       <div className="text-lg font-extrabold text-emerald-600 dark:text-emerald-400 mt-1">
@@ -198,19 +200,19 @@ export default function CompareBranchesPage() {
                     </div>
 
                     <div>
-                      <div className="flex items-end gap-[2px] h-7 pt-1">
-                        {dailyTotals.map((val, i) => (
+                      <div className="flex items-end gap-1 h-7 pt-1">
+                        {monthlyTotals.map((val, i) => (
                           <div
-                            key={i}
-                            title={`₹${val.toFixed(0)}`}
+                            key={chronologicalMonths[i].value}
+                            title={`${chronologicalMonths[i].label}: ₹${val.toFixed(0)}`}
                             className={`flex-1 rounded-t transition-all ${val > 0 ? 'bg-emerald-500/80 dark:bg-emerald-500' : 'bg-gray-200 dark:bg-neutral-800'}`}
-                            style={{ height: `${val > 0 ? Math.max(Math.round((val / maxDay) * 100), 15) : 6}%` }}
+                            style={{ height: `${val > 0 ? Math.max(Math.round((val / maxMonth) * 100), 15) : 6}%` }}
                           />
                         ))}
                       </div>
                       <div className="flex justify-between text-[10px] text-gray-400 mt-1">
-                        <span>30d ago</span>
-                        <span>Today</span>
+                        <span>{chronologicalMonths[0]?.label}</span>
+                        <span>{chronologicalMonths[chronologicalMonths.length - 1]?.label}</span>
                       </div>
                     </div>
                   </div>
@@ -223,9 +225,13 @@ export default function CompareBranchesPage() {
 
       {/* Side-by-Side Comparison Matrix Table */}
       <div className="bg-white dark:bg-neutral-900 border border-gray-200/80 dark:border-neutral-800 rounded-xl shadow overflow-hidden">
-        {selectedBranches.length === 0 || loading ? (
+        {selectedBranches.length === 0 || selectedMonths.length === 0 || loading ? (
           <div className="p-8 text-center text-gray-500 dark:text-gray-400 text-sm">
-            {selectedBranches.length === 0 ? 'Select at least 1 branch above to compare stock.' : 'Loading 30-day comparison...'}
+            {selectedBranches.length === 0
+              ? 'Select at least 1 branch above to compare stock.'
+              : selectedMonths.length === 0
+              ? 'Select at least 1 month above to compare stock.'
+              : 'Loading monthly comparison...'}
           </div>
         ) : (
           <div className="overflow-x-auto">
@@ -251,7 +257,7 @@ export default function CompareBranchesPage() {
                       <span className="text-xs font-normal text-gray-400">({item.unit})</span>
                     </td>
                     {selectedBranches.map((b) => {
-                      const matching = activeRows.filter((r) => r.branchId === b.id && r.itemId === item.id);
+                      const matching = stockRows.filter((r) => r.branchId === b.id && r.itemId === item.id);
                       const totalQty = matching.reduce((s, r) => s + r.quantity, 0);
                       const totalCost = matching.reduce((s, r) => s + r.totalPrice, 0);
                       const ratePerUnit = totalQty > 0 ? totalCost / totalQty : matching[0]?.unitPrice ?? 0;

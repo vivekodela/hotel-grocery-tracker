@@ -9,23 +9,32 @@ import { Branch } from '@/models/entities/Branch';
 import { GroceryItem } from '@/models/entities/GroceryItem';
 import { DailyStock } from '@/models/entities/DailyStock';
 
+export interface MonthOption {
+  value: string;
+  label: string;
+}
+
 export function useCompareController() {
   const [branches, setBranches] = useState<Branch[]>([]);
   const [items, setItems] = useState<GroceryItem[]>([]);
   const [selectedBranchIds, setSelectedBranchIds] = useState<string[]>([]);
-  const [past30Days, setPast30Days] = useState<string[]>([]);
-  const [dateFilter, setDateFilter] = useState<string>('ALL_30_DAYS');
+  const [past12Months, setPast12Months] = useState<MonthOption[]>([]);
+  const [selectedMonths, setSelectedMonths] = useState<string[]>([]);
   const [stockRows, setStockRows] = useState<DailyStock[]>([]);
   const [loading, setLoading] = useState(false);
 
   useEffect(() => {
-    const days: string[] = [];
-    for (let i = 0; i < 30; i++) {
-      const d = new Date();
-      d.setDate(d.getDate() - i);
-      days.push(d.toLocaleDateString('en-CA'));
-    }
-    setPast30Days(days);
+    const now = new Date();
+    const monthsList: MonthOption[] = Array.from({ length: 12 }, (_, i) => {
+      const d = new Date(now.getFullYear(), now.getMonth() - i, 1);
+      return {
+        value: `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}`,
+        label: d.toLocaleDateString('en-US', { month: 'short', year: 'numeric' }),
+      };
+    });
+
+    setPast12Months(monthsList);
+    if (monthsList.length > 0) setSelectedMonths([monthsList[0].value]);
 
     async function init() {
       const session = await AuthService.getCurrentSession();
@@ -37,21 +46,19 @@ export function useCompareController() {
       ]);
 
       const allowedIds = session.userRole?.branchIds ?? [];
-      const accessibleBranches = session.isAdmin
+      const accessible = session.isAdmin
         ? allBranches
         : allBranches.filter((b) => b.id && allowedIds.includes(b.id));
 
-      setBranches(accessibleBranches);
+      setBranches(accessible);
       setItems(allItems);
-      setSelectedBranchIds(
-        accessibleBranches.slice(0, 5).map((b) => b.id!).filter(Boolean)
-      );
+      setSelectedBranchIds(accessible.slice(0, 5).map((b) => b.id!).filter(Boolean));
     }
     init();
   }, []);
 
   useEffect(() => {
-    if (selectedBranchIds.length === 0 || past30Days.length === 0) {
+    if (selectedBranchIds.length === 0 || selectedMonths.length === 0) {
       setStockRows([]);
       return;
     }
@@ -59,20 +66,25 @@ export function useCompareController() {
     async function loadComparisonData() {
       setLoading(true);
       try {
-        const oldestDate = past30Days[past30Days.length - 1];
-        const newestDate = past30Days[0];
-        const rows = await DailyStockCollection.getByDateRange(
-          oldestDate,
-          newestDate,
+        const sorted = [...selectedMonths].sort();
+        const [lastYear, lastMon] = sorted[sorted.length - 1].split('-').map(Number);
+        const lastDay = new Date(lastYear, lastMon, 0).getDate();
+
+        const fromDate = `${sorted[0]}-01`;
+        const toDate = `${sorted[sorted.length - 1]}-${String(lastDay).padStart(2, '0')}`;
+
+        const rawRows = await DailyStockCollection.getByDateRange(
+          fromDate,
+          toDate,
           selectedBranchIds
         );
-        setStockRows(rows);
+        setStockRows(rawRows.filter((r) => selectedMonths.includes(r.stockDate.slice(0, 7))));
       } finally {
         setLoading(false);
       }
     }
     loadComparisonData();
-  }, [selectedBranchIds, past30Days]);
+  }, [selectedBranchIds, selectedMonths]);
 
   const toggleBranch = (id: string) => {
     if (selectedBranchIds.includes(id)) {
@@ -86,13 +98,15 @@ export function useCompareController() {
     }
   };
 
-  const activeRows = useMemo(
-    () =>
-      dateFilter === 'ALL_30_DAYS'
-        ? stockRows
-        : stockRows.filter((r) => r.stockDate === dateFilter),
-    [stockRows, dateFilter]
-  );
+  const toggleMonth = (monthVal: string) =>
+    setSelectedMonths((prev) =>
+      prev.includes(monthVal) ? prev.filter((m) => m !== monthVal) : [...prev, monthVal]
+    );
+
+  const toggleAllMonths = () =>
+    setSelectedMonths(
+      selectedMonths.length === past12Months.length ? [] : past12Months.map((m) => m.value)
+    );
 
   const selectedBranches = useMemo(
     () =>
@@ -106,11 +120,11 @@ export function useCompareController() {
     () =>
       selectedBranches.map((b) => ({
         id: b.id!,
-        total: activeRows
+        total: stockRows
           .filter((r) => r.branchId === b.id)
           .reduce((sum, r) => sum + r.totalPrice, 0),
       })),
-    [selectedBranches, activeRows]
+    [selectedBranches, stockRows]
   );
 
   const maxBranchTotal = useMemo(
@@ -118,19 +132,29 @@ export function useCompareController() {
     [branchTotals]
   );
 
+  const periodSummary = useMemo(() => {
+    if (selectedMonths.length === 0) return 'No months selected';
+    if (selectedMonths.length === past12Months.length) return 'All 12 Months';
+    return [...selectedMonths]
+      .sort()
+      .map((val) => past12Months.find((m) => m.value === val)?.label || val)
+      .join(', ');
+  }, [selectedMonths, past12Months]);
+
   return {
     branches,
     items,
     selectedBranchIds,
-    past30Days,
-    dateFilter,
-    setDateFilter,
+    past12Months,
+    selectedMonths,
     stockRows,
-    activeRows,
     selectedBranches,
     branchTotals,
     maxBranchTotal,
+    periodSummary,
     loading,
     toggleBranch,
+    toggleMonth,
+    toggleAllMonths,
   };
 }

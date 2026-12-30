@@ -71,7 +71,7 @@ export default function AuthGuard({ children }: { children: React.ReactNode }) {
 
   return (
     <>
-      <div className="max-w-2xl mx-auto pt-4 px-6 flex justify-end items-center gap-4">
+      <div className={`${pathname === '/compare' ? 'w-full px-4 sm:px-8' : 'max-w-2xl mx-auto px-6'} pt-4 flex justify-end items-center gap-4`}>
         <button
           onClick={toggleTheme}
           type="button"
