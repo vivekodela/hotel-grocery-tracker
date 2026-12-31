@@ -10,6 +10,7 @@ export interface DetailedStockRow {
   stock_date: string;
   grocery_items: {
     category: string | null;
+    item_code: string;
     name: string | null;
     unit: string | null;
   } | null;
@@ -69,7 +70,7 @@ export class DailyStockCollection {
     const { data, error } = await supabase
       .from(this.table)
       .select(
-        'quantity, unit_price, total_price, receipt_date, supplier, stock_date, grocery_items(category, name, unit)'
+        'quantity, unit_price, total_price, receipt_date, supplier, stock_date, grocery_items(category, item_code, name, unit)'
       )
       .eq('branch_id', branchId)
       .eq('stock_date', stockDate);

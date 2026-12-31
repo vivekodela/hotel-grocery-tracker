@@ -6,11 +6,12 @@ import { useViewStockController } from '@/controllers/useViewStockController';
 
 const HEADERS = [
   { label: 'Category', align: '' },
+  { label: 'Item Code', align: '' },
   { label: 'Item', align: '' },
-  { label: 'Price/Unit', align: 'text-right' },
+  { label: 'Supplier', align: '' },
+  { label: 'Price / Unit', align: 'text-right' },
   { label: 'Qty', align: 'text-right' },
   { label: 'Total', align: 'text-right' },
-  { label: 'Supplier', align: '' },
 ];
 
 const formatINR = (val: unknown) =>
@@ -22,7 +23,13 @@ function StockRow({ row, category, isSubItem = false }: { row: any; category?: s
       <td className={isSubItem ? 'p-3 pl-8 text-xs text-gray-400' : 'p-3 text-sm font-bold text-purple-600 dark:text-purple-400'}>
         {isSubItem ? '↳' : category}
       </td>
+      <td className="p-3">
+        <span className="font-mono text-xs font-semibold px-2 py-0.5 rounded bg-gray-100 dark:bg-neutral-800 text-gray-700 dark:text-gray-300">
+          {row.grocery_items?.item_code || '—'}
+        </span>
+      </td>
       <td className="p-3 font-medium text-gray-800 dark:text-gray-200">{row.grocery_items?.name || '—'}</td>
+      <td className="p-3 text-xs text-gray-600 dark:text-gray-300">{row.supplier || '—'}</td>
       <td className="p-3 text-right text-gray-600 dark:text-gray-300">{formatINR(row.unit_price)}</td>
       <td className="p-3 text-right font-medium text-gray-900 dark:text-white">
         {row.quantity} <span className="text-xs font-normal text-gray-500">{row.grocery_items?.unit}</span>
@@ -30,7 +37,6 @@ function StockRow({ row, category, isSubItem = false }: { row: any; category?: s
       <td className={`p-3 text-right text-gray-900 dark:text-white ${isSubItem ? 'font-semibold' : 'font-bold'}`}>
         {formatINR(row.total_price)}
       </td>
-      <td className="p-3 text-xs text-gray-600 dark:text-gray-300">{row.supplier || '—'}</td>
     </tr>
   );
 }
@@ -59,7 +65,7 @@ function StockReport() {
     setExpanded(allExpanded ? {} : Object.fromEntries(multiItemCats.map((c) => [c, true])));
 
   return (
-    <main className="max-w-3xl mx-auto p-6">
+    <main className="max-w-5xl mx-auto p-6">
       <div className="flex justify-between items-center mb-6">
         <Link href="/" aria-label="Home" className="p-2 rounded-lg border border-gray-200 dark:border-neutral-800 bg-white dark:bg-neutral-900 text-gray-600 dark:text-gray-300 hover:text-blue-600 shadow-sm transition">
           <svg className="w-5 h-5" fill="none" stroke="currentColor" strokeWidth={2} viewBox="0 0 24 24">
@@ -105,7 +111,7 @@ function StockReport() {
             </div>
           )}
 
-          <div className="bg-white dark:bg-neutral-900 border border-transparent dark:border-neutral-800 rounded-xl shadow overflow-hidden">
+          <div className="bg-white dark:bg-neutral-900 border border-transparent dark:border-neutral-800 rounded-xl shadow overflow-hidden overflow-x-auto">
             <table className="w-full text-left border-collapse">
               <thead className="bg-gray-100 dark:bg-neutral-800 border-b dark:border-neutral-700">
                 <tr>
@@ -117,7 +123,7 @@ function StockReport() {
               <tbody>
                 {loading || groups.length === 0 ? (
                   <tr>
-                    <td colSpan={6} className="p-6 text-center text-gray-500 dark:text-gray-400">
+                    <td colSpan={7} className="p-6 text-center text-gray-500 dark:text-gray-400">
                       {loading ? 'Loading stock data...' : `No stock updated for this branch on ${date}.`}
                     </td>
                   </tr>
@@ -134,12 +140,11 @@ function StockReport() {
                               {category}
                             </span>
                           </td>
-                          <td className="p-3 text-xs text-gray-500 dark:text-gray-400" colSpan={3}>
+                          <td className="p-3 text-xs text-gray-500 dark:text-gray-400" colSpan={5}>
                             <span className="px-2 py-0.5 rounded-full text-[11px] font-medium bg-purple-50 dark:bg-purple-950/60 text-purple-700 dark:text-purple-300">{items.length} items</span>
                             <span className="ml-2 text-gray-400">{isOpen ? 'Click to collapse' : 'Click to expand'}</span>
                           </td>
                           <td className="p-3 text-right text-sm font-bold text-gray-900 dark:text-white">{formatINR(total)}</td>
-                          <td className="p-3 text-xs text-gray-400">—</td>
                         </tr>
                         {isOpen && items.map((row, i) => <StockRow key={`${category}-${i}`} row={row} isSubItem />)}
                       </Fragment>
@@ -150,9 +155,8 @@ function StockReport() {
               {stockData.length > 0 && (
                 <tfoot className="bg-gray-50 dark:bg-neutral-800/80 border-t dark:border-neutral-700">
                   <tr>
-                    <td colSpan={4} className="p-3 text-sm font-bold text-gray-700 dark:text-gray-300 text-right">Grand Total:</td>
+                    <td colSpan={6} className="p-3 text-sm font-bold text-gray-700 dark:text-gray-300 text-right">Grand Total:</td>
                     <td className="p-3 text-right font-bold text-emerald-600 dark:text-emerald-400">{formatINR(grandTotal)}</td>
-                    <td />
                   </tr>
                 </tfoot>
               )}

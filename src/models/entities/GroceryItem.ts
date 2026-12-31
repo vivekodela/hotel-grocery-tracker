@@ -1,42 +1,38 @@
 export interface GroceryItemRow {
   id?: string;
-  name: string | null;
-  brand: string | null;
-  category: string | null;
-  unit: string | null;
-  created_at?: string;
+  item_code?: string | null;
+  category: string;
+  name?: string | null;
+  brand?: string | null;
+  unit: string;
 }
 
 export class GroceryItem {
   id?: string;
-  name: string;
-  brand: string;
+  item_code: string;
   category: string;
+  name: string;
+  brand: string | null;
   unit: string;
-  createdAt?: string;
 
-  constructor(data: GroceryItemRow) {
-    this.id = data.id;
-    this.name = (data.name ?? '').trim();
-    this.brand = (data.brand ?? '').trim();
-    this.category = (data.category ?? 'General').trim() || 'General';
-    this.unit = (data.unit ?? '').trim();
-    this.createdAt = data.created_at;
+  constructor(row: GroceryItemRow) {
+    this.id = row.id;
+    this.item_code = row.item_code || '';
+    this.category = row.category || '';
+    this.name = row.name || '';
+    this.brand = row.brand ?? null;
+    this.unit = row.unit || '';
   }
-
-  get displayName(): string {
-    const base = this.name ? `${this.category} — ${this.name}` : this.category;
-    return this.brand ? `${base} (${this.brand})` : base;
-  }
-
 
   toRecord(): GroceryItemRow {
-    return {
-      ...(this.id ? { id: this.id } : {}),
-      name: this.name,
-      brand: this.brand || null,
-      category: this.category || null,
+    const record: GroceryItemRow = {
+      item_code: this.item_code.trim() || null,
+      category: this.category,
+      name: this.name || null,
+      brand: this.brand,
       unit: this.unit,
     };
+    if (this.id) record.id = this.id;
+    return record;
   }
 }

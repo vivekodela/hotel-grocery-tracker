@@ -8,6 +8,8 @@ export default function ManageGroceriesPage() {
     authorized,
     items,
     existingCategories,
+    itemCode,
+    setItemCode,
     category,
     setCategory,
     name,
@@ -17,6 +19,8 @@ export default function ManageGroceriesPage() {
     saving,
     editingId,
     setEditingId,
+    editItemCode,
+    setEditItemCode,
     editCategory,
     setEditCategory,
     editName,
@@ -39,7 +43,7 @@ export default function ManageGroceriesPage() {
   }
 
   return (
-    <main className="max-w-3xl mx-auto p-6 space-y-6">
+    <main className="max-w-4xl mx-auto p-6 space-y-6">
       <div className="flex justify-between items-center">
         <Link
           href="/"
@@ -59,7 +63,17 @@ export default function ManageGroceriesPage() {
 
       <form onSubmit={handleAddItem} className="bg-white dark:bg-neutral-900 border border-transparent dark:border-neutral-800 p-6 rounded-xl shadow space-y-4">
         <h2 className="font-semibold text-gray-800 dark:text-gray-200">Add New Grocery Item</h2>
-        <div className="grid grid-cols-1 md:grid-cols-3 gap-3">
+        <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-4 gap-3">
+          <input
+            type="text"
+            placeholder="Item Code * (e.g., MILK-001)"
+            value={itemCode}
+            onChange={(e) => setItemCode(e.target.value.toUpperCase())}
+            pattern="[A-Za-z0-9-]+"
+            title="Alphanumeric characters and hyphens only (e.g., MILK-001)"
+            className="border border-gray-300 dark:border-neutral-700 rounded-lg p-2.5 bg-white dark:bg-neutral-800 text-gray-900 dark:text-white font-mono text-sm uppercase"
+            required
+          />
           <div>
             <input
               type="text"
@@ -76,7 +90,7 @@ export default function ManageGroceriesPage() {
           </div>
           <input
             type="text"
-            placeholder="Sub-type (optional, e.g., Boneless)"
+            placeholder="Sub-type (optional)"
             value={name}
             onChange={(e) => setName(e.target.value)}
             className="border border-gray-300 dark:border-neutral-700 rounded-lg p-2.5 bg-white dark:bg-neutral-800 text-gray-900 dark:text-white"
@@ -99,10 +113,11 @@ export default function ManageGroceriesPage() {
         </button>
       </form>
 
-      <div className="bg-white dark:bg-neutral-900 border border-transparent dark:border-neutral-800 rounded-xl shadow overflow-hidden">
+      <div className="bg-white dark:bg-neutral-900 border border-transparent dark:border-neutral-800 rounded-xl shadow overflow-hidden overflow-x-auto">
         <table className="w-full text-left border-collapse">
           <thead className="bg-gray-100 dark:bg-neutral-800 border-b dark:border-neutral-700">
             <tr>
+              <th className="p-3.5 text-sm font-semibold text-gray-700 dark:text-gray-300">Item Code</th>
               <th className="p-3.5 text-sm font-semibold text-gray-700 dark:text-gray-300">Category</th>
               <th className="p-3.5 text-sm font-semibold text-gray-700 dark:text-gray-300">Sub-type (Optional)</th>
               <th className="p-3.5 text-sm font-semibold text-gray-700 dark:text-gray-300">Unit</th>
@@ -113,9 +128,24 @@ export default function ManageGroceriesPage() {
             {items.map((item) => {
               const id = item.id!;
               const isEditing = editingId === id;
-              const displayLabel = item.name ? `${item.category} - ${item.name}` : item.category;
+              const displayLabel = `${item.item_code ? `[${item.item_code}] ` : ''}${item.name ? `${item.category} - ${item.name}` : item.category}`;
               return (
                 <tr key={id} className="border-b dark:border-neutral-800 last:border-b-0 hover:bg-gray-50 dark:hover:bg-neutral-800/50">
+                  <td className="p-3.5 text-sm">
+                    {isEditing ? (
+                      <input
+                        type="text"
+                        value={editItemCode}
+                        onChange={(e) => setEditItemCode(e.target.value.toUpperCase())}
+                        pattern="[A-Za-z0-9-]+"
+                        className="w-32 border border-gray-300 dark:border-neutral-700 rounded p-1.5 text-xs font-mono uppercase bg-white dark:bg-neutral-800 text-gray-900 dark:text-white"
+                      />
+                    ) : (
+                      <span className="font-mono text-xs font-semibold px-2 py-0.5 rounded bg-gray-100 dark:bg-neutral-800 text-gray-700 dark:text-gray-300">
+                        {item.item_code || '—'}
+                      </span>
+                    )}
+                  </td>
                   <td className="p-3.5 text-sm">
                     {isEditing ? (
                       <input

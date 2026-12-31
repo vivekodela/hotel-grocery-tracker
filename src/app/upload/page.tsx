@@ -6,12 +6,13 @@ import { useUploadController, StockEntry } from '@/controllers/useUploadControll
 
 const EMPTY_ENTRY: StockEntry = { unitPrice: '', quantity: '', totalPrice: '', supplier: '' };
 
-const DESKTOP_HEADERS = [
+const HEADERS = [
+  { label: 'Item Code', span: 'col-span-2' },
   { label: 'Item / Sub-type', span: 'col-span-3' },
+  { label: 'Supplier', span: 'col-span-2' },
   { label: 'Price / Unit', span: 'col-span-2 text-right' },
-  { label: 'Qty', span: 'col-span-2 text-right' },
+  { label: 'Qty', span: 'col-span-1 text-right' },
   { label: 'Total Price', span: 'col-span-2 text-right' },
-  { label: 'Supplier', span: 'col-span-3' },
 ];
 
 const INPUT_CLS =
@@ -64,10 +65,10 @@ function UploadStockForm() {
           </p>
         </div>
       ) : (
-        <form onSubmit={handleSubmit} className="space-y-6 bg-white dark:bg-neutral-900 border border-transparent dark:border-neutral-800 p-6 rounded-xl shadow">
-          <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+        <>
+          <div className="grid grid-cols-1 md:grid-cols-2 gap-4 mb-6 bg-white dark:bg-neutral-900 border border-transparent dark:border-neutral-800 p-4 rounded-xl shadow">
             <div>
-              <label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-1">Hotel Branch</label>
+              <label className="block text-xs font-medium text-gray-500 dark:text-gray-400 mb-1">Hotel Branch</label>
               <select
                 value={selectedBranch}
                 onChange={(e) => setSelectedBranch(e.target.value)}
@@ -78,7 +79,7 @@ function UploadStockForm() {
               </select>
             </div>
             <div>
-              <label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-1">Stock Date</label>
+              <label className="block text-xs font-medium text-gray-500 dark:text-gray-400 mb-1">Date</label>
               <input
                 type="date"
                 value={date}
@@ -90,105 +91,115 @@ function UploadStockForm() {
             </div>
           </div>
 
-          {isDateLocked && (
-            <div className="bg-red-50 dark:bg-red-950/50 border border-red-200 dark:border-red-900 rounded-xl p-3.5 text-xs text-red-700 dark:text-red-300">
-              Entries on or before <strong>{lockDate}</strong> have been locked by Admin.
-            </div>
-          )}
-
-          <div className="hidden lg:grid lg:grid-cols-12 gap-2.5 text-xs font-semibold uppercase tracking-wider text-gray-500 dark:text-gray-400 px-2 pb-2 border-b dark:border-neutral-800">
-            {DESKTOP_HEADERS.map((h) => <div key={h.label} className={h.span}>{h.label}</div>)}
-          </div>
-
-          <div className="space-y-6">
-            {Object.entries(groupedItems).map(([categoryName, categoryItems]) => (
-              <div key={categoryName} className="space-y-2">
-                <div className="px-3 py-1.5 rounded-lg bg-purple-50 dark:bg-purple-950/40 border border-purple-100 dark:border-purple-900/50 text-xs font-bold uppercase tracking-wider text-purple-700 dark:text-purple-300">
-                  {categoryName}
-                </div>
-
-                {categoryItems.map((item) => {
-                  const id = item.id!;
-                  const entry = entries[id] || EMPTY_ENTRY;
-                  return (
-                    <div key={id} className="grid grid-cols-1 lg:grid-cols-12 gap-2.5 items-center py-2 px-1 border-b border-gray-100 dark:border-neutral-800/80 last:border-b-0">
-                      <div className="lg:col-span-3 text-gray-800 dark:text-gray-200 font-medium text-sm">
-                        {item.name || item.category}{' '}
-                        <span className="text-gray-500 dark:text-gray-400 text-xs font-normal">({item.unit})</span>
-                      </div>
-
-                      <div className="lg:col-span-2">
-                        <label className="block lg:hidden text-xs text-gray-500 mb-0.5">Price / Unit</label>
-                        <input
-                          type="text"
-                          inputMode="decimal"
-                          placeholder="0.00"
-                          disabled={isDateLocked}
-                          value={entry.unitPrice}
-                          onChange={(e) => handleFieldChange(id, 'unitPrice', e.target.value)}
-                          className={`${INPUT_CLS} text-right`}
-                        />
-                      </div>
-
-                      <div className="lg:col-span-2">
-                        <label className="block lg:hidden text-xs text-gray-500 mb-0.5">Qty</label>
-                        <input
-                          type="text"
-                          inputMode="decimal"
-                          placeholder="0"
-                          disabled={isDateLocked}
-                          value={entry.quantity}
-                          onChange={(e) => handleFieldChange(id, 'quantity', e.target.value)}
-                          className={`${INPUT_CLS} text-right`}
-                        />
-                      </div>
-
-                      <div className="lg:col-span-2">
-                        <label className="block lg:hidden text-xs text-gray-500 mb-0.5">Total Price</label>
-                        <input
-                          type="text"
-                          inputMode="decimal"
-                          placeholder="0.00"
-                          disabled={isDateLocked}
-                          value={entry.totalPrice}
-                          onChange={(e) => handleFieldChange(id, 'totalPrice', e.target.value)}
-                          className={`${INPUT_CLS} text-right font-semibold !bg-gray-50 dark:!bg-neutral-800/90`}
-                        />
-                      </div>
-
-                      <div className="lg:col-span-3">
-                        <label className="block lg:hidden text-xs text-gray-500 mb-0.5">Supplier</label>
-                        <input
-                          type="text"
-                          placeholder="Supplier name"
-                          disabled={isDateLocked}
-                          value={entry.supplier}
-                          onChange={(e) => handleFieldChange(id, 'supplier', e.target.value)}
-                          className={INPUT_CLS}
-                        />
-                      </div>
-                    </div>
-                  );
-                })}
+          <form onSubmit={handleSubmit} className="bg-white dark:bg-neutral-900 border border-transparent dark:border-neutral-800 rounded-xl shadow overflow-hidden">
+            {isDateLocked && (
+              <div className="m-4 bg-red-50 dark:bg-red-950/50 border border-red-200 dark:border-red-900 rounded-xl p-3.5 text-xs text-red-700 dark:text-red-300">
+                Entries on or before <strong>{lockDate}</strong> have been locked by Admin.
               </div>
-            ))}
-          </div>
+            )}
 
-          <div className="flex justify-between items-center pt-4 border-t border-gray-200 dark:border-neutral-800">
-            <span className="text-sm font-bold text-gray-700 dark:text-gray-300">Total Stock Value</span>
-            <span className="text-lg font-bold text-emerald-600 dark:text-emerald-400">
-              ₹{grandTotal.toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
-            </span>
-          </div>
+            <div className="hidden lg:grid lg:grid-cols-12 gap-3 bg-gray-100 dark:bg-neutral-800 border-b dark:border-neutral-700 px-4 py-3 text-xs font-bold uppercase text-gray-700 dark:text-gray-300">
+              {HEADERS.map((h) => <div key={h.label} className={h.span}>{h.label}</div>)}
+            </div>
 
-          <button
-            type="submit"
-            disabled={loading || fetchingExisting || isDateLocked}
-            className="w-full bg-blue-600 text-white py-3 rounded-lg font-semibold hover:bg-blue-700 disabled:bg-gray-400 dark:disabled:bg-neutral-700 transition cursor-pointer"
-          >
-            {isDateLocked ? 'Date Locked by Admin' : loading ? 'Saving...' : 'Save & View Report'}
-          </button>
-        </form>
+            <div>
+              {Object.entries(groupedItems).map(([categoryName, categoryItems]) => (
+                <div key={categoryName} className="border-b dark:border-neutral-800 last:border-b-0">
+                  <div className="px-4 py-2 bg-purple-50/70 dark:bg-purple-950/30 border-b dark:border-neutral-800 text-xs font-bold uppercase tracking-wider text-purple-700 dark:text-purple-400">
+                    {categoryName}
+                  </div>
+
+                  {categoryItems.map((item) => {
+                    const id = item.id!;
+                    const entry = entries[id] || EMPTY_ENTRY;
+                    return (
+                      <div key={id} className="grid grid-cols-1 lg:grid-cols-12 gap-3 items-center px-4 py-2.5 border-b border-gray-100 dark:border-neutral-800/70 last:border-b-0 hover:bg-gray-50/70 dark:hover:bg-neutral-800/40 text-sm">
+                        <div className="lg:col-span-2">
+                          <span className="font-mono text-xs font-semibold px-2 py-0.5 rounded bg-gray-100 dark:bg-neutral-800 text-gray-700 dark:text-gray-300">
+                            {item.item_code || '—'}
+                          </span>
+                        </div>
+
+                        <div className="lg:col-span-3 font-medium text-gray-800 dark:text-gray-200">
+                          {item.name || item.category}{' '}
+                          <span className="text-gray-500 dark:text-gray-400 text-xs font-normal">({item.unit})</span>
+                        </div>
+
+                        <div className="lg:col-span-2">
+                          <label className="block lg:hidden text-xs text-gray-500 mb-0.5">Supplier</label>
+                          <input
+                            type="text"
+                            placeholder="Supplier name"
+                            disabled={isDateLocked}
+                            value={entry.supplier}
+                            onChange={(e) => handleFieldChange(id, 'supplier', e.target.value)}
+                            className={INPUT_CLS}
+                          />
+                        </div>
+
+                        <div className="lg:col-span-2">
+                          <label className="block lg:hidden text-xs text-gray-500 mb-0.5">Price / Unit</label>
+                          <input
+                            type="text"
+                            inputMode="decimal"
+                            placeholder="0.00"
+                            disabled={isDateLocked}
+                            value={entry.unitPrice}
+                            onChange={(e) => handleFieldChange(id, 'unitPrice', e.target.value)}
+                            className={`${INPUT_CLS} text-right`}
+                          />
+                        </div>
+
+                        <div className="lg:col-span-1">
+                          <label className="block lg:hidden text-xs text-gray-500 mb-0.5">Qty</label>
+                          <input
+                            type="text"
+                            inputMode="decimal"
+                            placeholder="0"
+                            disabled={isDateLocked}
+                            value={entry.quantity}
+                            onChange={(e) => handleFieldChange(id, 'quantity', e.target.value)}
+                            className={`${INPUT_CLS} text-right`}
+                          />
+                        </div>
+
+                        <div className="lg:col-span-2">
+                          <label className="block lg:hidden text-xs text-gray-500 mb-0.5">Total Price</label>
+                          <input
+                            type="text"
+                            inputMode="decimal"
+                            placeholder="0.00"
+                            disabled={isDateLocked}
+                            value={entry.totalPrice}
+                            onChange={(e) => handleFieldChange(id, 'totalPrice', e.target.value)}
+                            className={`${INPUT_CLS} text-right font-semibold !bg-gray-50 dark:!bg-neutral-800/90`}
+                          />
+                        </div>
+                      </div>
+                    );
+                  })}
+                </div>
+              ))}
+            </div>
+
+            <div className="bg-gray-50 dark:bg-neutral-800/80 border-t dark:border-neutral-700 px-4 py-3.5 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
+              <div className="flex items-center gap-3">
+                <span className="text-sm font-bold text-gray-700 dark:text-gray-300">Grand Total:</span>
+                <span className="text-base font-bold text-emerald-600 dark:text-emerald-400">
+                  ₹{grandTotal.toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
+                </span>
+              </div>
+
+              <button
+                type="submit"
+                disabled={loading || fetchingExisting || isDateLocked}
+                className="sm:w-auto w-full px-6 py-2.5 bg-blue-600 text-white rounded-lg text-sm font-semibold hover:bg-blue-700 disabled:bg-gray-400 dark:disabled:bg-neutral-700 transition cursor-pointer"
+              >
+                {isDateLocked ? 'Date Locked by Admin' : loading ? 'Saving...' : 'Save & View Report'}
+              </button>
+            </div>
+          </form>
+        </>
       )}
     </main>
   );
