@@ -5,7 +5,6 @@ export interface DetailedStockRow {
   quantity: number;
   unit_price: number;
   total_price: number;
-  receipt_date: string | null;
   supplier: string | null;
   stock_date: string;
   grocery_items: {
@@ -69,15 +68,15 @@ export class DailyStockCollection {
   ): Promise<DetailedStockRow[]> {
     const { data, error } = await supabase
       .from(this.table)
-      .select(
-        'quantity, unit_price, total_price, receipt_date, supplier, stock_date, grocery_items(category, item_code, name, unit)'
-      )
+      .select('*, grocery_items(*)')
       .eq('branch_id', branchId)
       .eq('stock_date', stockDate);
 
     if (error) throw new Error(error.message);
     return (data as unknown as DetailedStockRow[]) ?? [];
   }
+
+
 
 }
 
