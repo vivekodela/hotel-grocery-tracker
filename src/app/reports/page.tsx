@@ -1,5 +1,6 @@
 'use client';
 
+import { FormEvent, useState } from 'react';
 import Link from 'next/link';
 import { useReportsController } from '@/controllers/useReportsController';
 
@@ -21,7 +22,23 @@ export default function ReportsPage() {
     toggleMonth,
     toggleAllMonths,
     handleGeneratePDF,
+    handleGenerateExcel,
   } = useReportsController();
+
+  const [exportFormat, setExportFormat] = useState<'pdf' | 'excel'>('pdf');
+
+  const isFormInvalid =
+    generating ||
+    selectedBranchIds.length === 0 ||
+    (dateMode === 'month' && selectedMonths.length === 0);
+
+  const onSubmit = (e: FormEvent) => {
+    if (exportFormat === 'excel') {
+      handleGenerateExcel(e);
+    } else {
+      handleGeneratePDF(e);
+    }
+  };
 
   return (
     <main className="max-w-2xl mx-auto p-6 space-y-6">
@@ -42,7 +59,8 @@ export default function ReportsPage() {
         </Link>
       </div>
 
-      <form onSubmit={handleGeneratePDF} className="bg-white dark:bg-neutral-900 border border-gray-200/80 dark:border-neutral-800 p-6 rounded-2xl shadow space-y-6">
+      <form onSubmit={onSubmit} className="bg-white dark:bg-neutral-900 border border-gray-200/80 dark:border-neutral-800 p-6 rounded-2xl shadow space-y-6">
+        {/* 1. Select Branches */}
         <div className="space-y-2.5">
           <div className="flex justify-between items-center">
             <label className="text-xs font-bold uppercase tracking-wider text-gray-500 dark:text-gray-400">
@@ -81,6 +99,7 @@ export default function ReportsPage() {
           )}
         </div>
 
+        {/* 2. Select Report Period */}
         <div className="space-y-3 pt-4 border-t border-gray-100 dark:border-neutral-800">
           <label className="block text-xs font-bold uppercase tracking-wider text-gray-500 dark:text-gray-400">
             2. Select Report Period
@@ -160,15 +179,54 @@ export default function ReportsPage() {
           )}
         </div>
 
+        {/* 3. Select Download Format */}
+        <div className="space-y-2.5 pt-4 border-t border-gray-100 dark:border-neutral-800">
+          <label className="block text-xs font-bold uppercase tracking-wider text-gray-500 dark:text-gray-400">
+            3. Download Format
+          </label>
+          <div className="grid grid-cols-2 gap-2 p-1 bg-gray-100 dark:bg-neutral-800 rounded-xl">
+            <button
+              type="button"
+              onClick={() => setExportFormat('pdf')}
+              className={`py-2 text-xs font-semibold rounded-lg transition cursor-pointer ${
+                exportFormat === 'pdf'
+                  ? 'bg-white dark:bg-neutral-900 text-rose-600 dark:text-rose-400 shadow-sm'
+                  : 'text-gray-600 dark:text-gray-400 hover:text-gray-900 dark:hover:text-white'
+              }`}
+            >
+              PDF Document (.pdf)
+            </button>
+            <button
+              type="button"
+              onClick={() => setExportFormat('excel')}
+              className={`py-2 text-xs font-semibold rounded-lg transition cursor-pointer ${
+                exportFormat === 'excel'
+                  ? 'bg-white dark:bg-neutral-900 text-emerald-600 dark:text-emerald-400 shadow-sm'
+                  : 'text-gray-600 dark:text-gray-400 hover:text-gray-900 dark:hover:text-white'
+              }`}
+            >
+              Excel Spreadsheet (.xlsx)
+            </button>
+          </div>
+        </div>
+
         <button
           type="submit"
-          disabled={generating || selectedBranchIds.length === 0 || (dateMode === 'month' && selectedMonths.length === 0)}
-          className="w-full bg-teal-600 hover:bg-teal-700 text-white font-semibold py-3.5 rounded-xl shadow-md hover:shadow-lg transition disabled:bg-gray-400 dark:disabled:bg-neutral-700 cursor-pointer flex items-center justify-center gap-2"
+          disabled={isFormInvalid}
+          className={`w-full text-white font-semibold py-3.5 rounded-xl shadow-md hover:shadow-lg transition disabled:bg-gray-400 dark:disabled:bg-neutral-700 cursor-pointer flex items-center justify-center gap-2 ${
+            exportFormat === 'excel'
+              ? 'bg-emerald-600 hover:bg-emerald-700'
+              : 'bg-teal-600 hover:bg-teal-700'
+          }`}
         >
           <svg className="w-5 h-5" fill="none" stroke="currentColor" strokeWidth={2} viewBox="0 0 24 24">
             <path strokeLinecap="round" strokeLinejoin="round" d="M12 10v6m0 0l-3-3m3 3l3-3m2 8H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z" />
           </svg>
-          <span>{generating ? 'Generating PDF...' : 'Generate PDF Report'}</span>
+          <span>
+            {generating
+              ? `Generating ${exportFormat === 'excel' ? 'Excel' : 'PDF'}...`
+              : `Generate ${exportFormat === 'excel' ? 'Excel' : 'PDF'} Report`}
+          </span>
         </button>
       </form>
     </main>
