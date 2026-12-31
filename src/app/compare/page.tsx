@@ -3,6 +3,7 @@
 import { useState } from 'react';
 import Link from 'next/link';
 import { useCompareController } from '@/controllers/useCompareController';
+import { BranchComparisonCharts } from '@/views/components/branch-comparison-charts';
 
 export default function CompareBranchesPage() {
   const {
@@ -221,6 +222,19 @@ export default function CompareBranchesPage() {
           )}
         </div>
       )}
+
+      {/* ✅ Place the chart block right here, on the same level: */}
+      {selectedBranches.length > 0 && (
+        <BranchComparisonCharts
+          data={selectedBranches.map((branch, idx) => ({
+            id: branch.id ?? `${branch.name}-${idx}`,
+            name: branch.name,
+            totalSpend: branchTotals.find((t) => t.id === branch.id)?.total || 0,
+          }))}
+          monthCount={selectedMonths.length}
+        />
+      )}
+
 
       {/* Side-by-Side Comparison Matrix Table */}
       <div className="bg-white dark:bg-neutral-900 border border-gray-200/80 dark:border-neutral-800 rounded-xl shadow overflow-hidden">
