@@ -86,17 +86,13 @@ export function useCompareController() {
     loadComparisonData();
   }, [selectedBranchIds, selectedMonths]);
 
-  const toggleBranch = (id: string) => {
-    if (selectedBranchIds.includes(id)) {
-      setSelectedBranchIds(selectedBranchIds.filter((b) => b !== id));
-    } else {
-      if (selectedBranchIds.length >= 5) {
-        alert('You can compare a maximum of 5 branches at once.');
-        return;
-      }
-      setSelectedBranchIds([...selectedBranchIds, id]);
-    }
-  };
+  const toggleBranch = (branchId: string) => {
+  setSelectedBranchIds((prev) =>
+    prev.includes(branchId)
+      ? prev.filter((id) => id !== branchId)
+      : [...prev, branchId]
+  );
+};
 
   const toggleMonth = (monthVal: string) =>
     setSelectedMonths((prev) =>

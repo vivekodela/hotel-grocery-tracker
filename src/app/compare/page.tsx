@@ -73,23 +73,22 @@ export default function CompareBranchesPage() {
           <div className="p-4 space-y-4">
             <div>
               <span className="text-xs font-bold uppercase tracking-wider text-gray-500 dark:text-gray-400">
-                Select Branches to Compare ({selectedBranchIds.length}/5 max)
+                Select Branches to Compare
               </span>
               <div className="flex flex-wrap gap-2 mt-2">
                 {branches.map((b) => {
                   const id = b.id!;
                   const isSelected = selectedBranchIds.includes(id);
-                  const disabled = !isSelected && selectedBranchIds.length >= 5;
+                  //const disabled = !isSelected && selectedBranchIds.length >= 5;
                   return (
                     <button
                       key={id}
                       type="button"
                       onClick={() => toggleBranch(id)}
-                      disabled={disabled}
                       className={`text-xs px-3 py-1.5 rounded-lg border font-medium transition cursor-pointer ${
                         isSelected
                           ? 'bg-indigo-600 border-indigo-600 text-white shadow-sm'
-                          : disabled
+                          : true
                           ? 'bg-gray-100 dark:bg-neutral-800/40 border-gray-200 dark:border-neutral-800 text-gray-400 dark:text-gray-600 cursor-not-allowed'
                           : 'bg-gray-50 dark:bg-neutral-800 border-gray-300 dark:border-neutral-700 text-gray-700 dark:text-gray-200 hover:border-indigo-400'
                       }`}
@@ -170,7 +169,7 @@ export default function CompareBranchesPage() {
           </div>
 
           {!cardsMinimized && (
-            <div className="p-4 grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-4">
+            <div className="flex flex-nowrap gap-4 overflow-x-auto pb-2">
               {selectedBranches.map((branch) => {
                 const totalSpend = branchTotals.find((t) => t.id === branch.id)?.total || 0;
                 const pctOfMax = Math.round((totalSpend / maxBranchTotal) * 100);
@@ -183,7 +182,7 @@ export default function CompareBranchesPage() {
                 const maxMonth = Math.max(...monthlyTotals, 1);
 
                 return (
-                  <div key={branch.id} className="border border-gray-200/80 dark:border-neutral-800 rounded-xl p-3.5 bg-gray-50/40 dark:bg-neutral-900 flex flex-col justify-between space-y-2.5">
+                  <div key={branch.id} className="min-w-[250px] flex-1 shrink-0 bg-white dark:bg-slate-800 rounded-xl p-4 border border-slate-200 dark:border-slate-700 shadow-sm">
                     <div>
                       <div className="flex justify-between items-start gap-2">
                         <h2 className="font-bold text-sm text-gray-900 dark:text-white truncate">{branch.name}</h2>
