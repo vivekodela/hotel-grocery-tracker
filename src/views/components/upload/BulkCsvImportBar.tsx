@@ -1,6 +1,7 @@
 'use client';
 
 import { ChangeEvent, useRef, useState } from 'react';
+import ExcelJS from 'exceljs';
 import { StockEntry } from '@/controllers/useUploadController';
 
 interface GroceryItem {
@@ -20,11 +21,6 @@ interface BulkCsvImportBarProps {
   handleFieldChange: (itemId: string, field: keyof StockEntry, value: string) => void;
   onCategoriesImported: (categories: Record<string, boolean>) => void;
 }
-
-const escapeCsv = (val: string | number) => {
-  const str = String(val ?? '');
-  return /[",\n\r]/.test(str) ? `"${str.replace(/"/g, '""')}"` : str;
-};
 
 const parseCsvLine = (line: string, delimiter = ','): string[] => {
   const cells: string[] = [];
@@ -51,6 +47,9 @@ const parseCsvLine = (line: string, delimiter = ','): string[] => {
   return cells;
 };
 
+const isNumeric = (val: string) => val !== '' && !Number.isNaN(Number(val.replace(/,/g, '')));
+const cleanNumber = (val: string) => val.replace(/,/g, '').trim();
+
 export function BulkCsvImportBar({
   date,
   groupedItems,
@@ -61,42 +60,84 @@ export function BulkCsvImportBar({
   onCategoriesImported,
 }: BulkCsvImportBarProps) {
   const fileInputRef = useRef<HTMLInputElement | null>(null);
-  const [status, setStatus] = useState<{
-    type: 'success' | 'warning' | 'error';
-    text: string;
-    unmatched?: string[];
-  } | null>(null);
+  const [status, setStatus] = useState<{ type: 'success' | 'error'; text: string } | null>(null);
 
-  const handleDownloadTemplate = () => {
-    const headers = ['Item Code', 'Category', 'Item', 'Unit', 'Supplier', 'Price / Unit', 'Qty'];
-    const lines = [headers.join(',')];
+  const handleDownloadTemplate = async () => {
+    const workbook = new ExcelJS.Workbook();
+    const sheet = workbook.addWorksheet('Stock');
+
+    sheet.addRow(['Code', 'Description', 'UOM', '', 'Quantity', 'Rate', 'Value']);
+    sheet.getRow(1).font = { bold: true };
 
     for (const [categoryName, categoryItems] of Object.entries(groupedItems)) {
       for (const item of categoryItems) {
         const existing = item.id ? entries[item.id] : undefined;
-        lines.push(
-          [
-            item.item_code || '',
-            categoryName,
-            item.name || categoryName,
-            item.unit || '',
-            existing?.supplier || '',
-            existing?.unitPrice || '',
-            existing?.quantity || '',
-          ]
-            .map(escapeCsv)
-            .join(',')
-        );
+        sheet.addRow([
+          item.item_code || '',
+          item.name || categoryName,
+          item.unit || '',
+          '',
+          existing?.quantity ? Number(existing.quantity) : '',
+          existing?.unitPrice ? Number(existing.unitPrice) : '',
+          existing?.totalPrice ? Number(existing.totalPrice) : '',
+        ]);
       }
     }
 
-    const blob = new Blob(['\uFEFF' + lines.join('\r\n')], { type: 'text/csv;charset=utf-8;' });
+    const buffer = await workbook.xlsx.writeBuffer();
+    const blob = new Blob([buffer], {
+      type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+    });
     const url = URL.createObjectURL(blob);
     const link = document.createElement('a');
     link.href = url;
-    link.download = `stock-template-${date || 'export'}.csv`;
+    link.download = `stock-template-${date || 'export'}.xlsx`;
     link.click();
     URL.revokeObjectURL(url);
+  };
+
+  const extractRowsFromFile = async (file: File): Promise<string[][]> => {
+    const ext = file.name.split('.').pop()?.toLowerCase();
+
+    if (ext === 'csv' || ext === 'txt') {
+      const text = await file.text();
+      const lines = text
+        .replace(/^\uFEFF/, '')
+        .split(/\r?\n/)
+        .filter((l) => l.trim().length > 0);
+      if (lines.length === 0) return [];
+      const sample = lines.slice(0, 5).join('\n');
+      const delimiter =
+        (sample.match(/;/g)?.length ?? 0) > (sample.match(/,/g)?.length ?? 0) ? ';' : ',';
+      return lines.map((l) => parseCsvLine(l, delimiter));
+    }
+
+    // Parse .xlsx / .xls via ExcelJS
+    const buffer = await file.arrayBuffer();
+    const workbook = new ExcelJS.Workbook();
+    await workbook.xlsx.load(buffer);
+    const sheet = workbook.worksheets[0];
+    if (!sheet) return [];
+
+    const rows: string[][] = [];
+    sheet.eachRow({ includeEmpty: false }, (row) => {
+      const cells: string[] = [];
+      // ExcelJS row.values is 1-indexed
+      const vals = Array.isArray(row.values) ? row.values.slice(1) : [];
+      for (const v of vals) {
+        if (v === null || v === undefined) {
+          cells.push('');
+        } else if (typeof v === 'object' && 'result' in v) {
+          cells.push(String(v.result ?? '').trim());
+        } else if (typeof v === 'object' && 'text' in v) {
+          cells.push(String(v.text ?? '').trim());
+        } else {
+          cells.push(String(v).trim());
+        }
+      }
+      rows.push(cells);
+    });
+    return rows;
   };
 
   const handleFileUpload = async (e: ChangeEvent<HTMLInputElement>) => {
@@ -104,95 +145,55 @@ export function BulkCsvImportBar({
     if (!file) return;
 
     try {
-      const text = await file.text();
-      const nonEmptyLines = text
-        .replace(/^\uFEFF/, '')
-        .split(/\r?\n/)
-        .filter((line) => line.trim().length > 0 && !/^_+[,;]*$/.test(line.trim()));
+      const rows = await extractRowsFromFile(file);
 
-      if (nonEmptyLines.length < 2) throw new Error('Empty file');
-
-      const sampleLine = nonEmptyLines.slice(0, 5).join('\n');
-      const delimiter =
-        (sampleLine.match(/;/g)?.length ?? 0) > (sampleLine.match(/,/g)?.length ?? 0) ? ';' : ',';
-
-      const rows = nonEmptyLines.map((line) => parseCsvLine(line, delimiter));
-
-      // Locate the header row dynamically (supports both ERP report and standard template)
-      const headerRowIndex = rows.findIndex((row) => {
-        const lower = row.map((c) => c.toLowerCase());
-        return (
-          (lower.includes('code') || lower.includes('item code') || lower.includes('item_code')) &&
-          (lower.includes('quantity') || lower.includes('qty'))
-        );
-      });
-
-      if (headerRowIndex === -1) {
-        setStatus({
-          type: 'error',
-          text: `Could not find header row (Code, Description, Quantity, Rate) in "${file.name}".`,
-        });
-        return;
-      }
-
-      const headers = rows[headerRowIndex].map((h) => h.toLowerCase());
-
-      // Build lookup maps by Item Code (primary) and normalized Description/Name (fallback)
+      // Build map of valid item_code -> { id, category }
       const byCode = new Map<string, { id: string; category: string }>();
-      const byName = new Map<string, { id: string; category: string }>();
-      const normalizeText = (s: string) => s.toLowerCase().replace(/\s+/g, ' ').trim();
-
       for (const [categoryName, categoryItems] of Object.entries(groupedItems)) {
         for (const item of categoryItems) {
-          if (!item.id) continue;
-          if (item.item_code) {
-            byCode.set(item.item_code.trim().toLowerCase(), { id: item.id, category: categoryName });
-          }
-          const label = normalizeText(item.name || item.category || '');
-          if (label) {
-            byName.set(label, { id: item.id, category: categoryName });
+          if (item.id && item.item_code) {
+            byCode.set(item.item_code.trim().toLowerCase(), {
+              id: item.id,
+              category: categoryName,
+            });
           }
         }
       }
 
       let matchedCount = 0;
-      const unmatchedItems: string[] = [];
       const categoriesToOpen: Record<string, boolean> = {};
 
-      for (let r = headerRowIndex + 1; r < rows.length; r++) {
-        const norm: Record<string, string> = {};
-        headers.forEach((h, idx) => {
-          if (h) norm[h] = (rows[r][idx] || '').trim();
-        });
+      for (const row of rows) {
+        // Ignore short rows or rows without a matching item_code in column 0
+        if (row.length < 6) continue;
+        const code = (row[0] || '').trim().toLowerCase();
+        if (!code) continue;
 
-        const code = norm['code'] || norm['item code'] || norm['item_code'] || '';
-        const itemName =
-          norm['description'] || norm['item'] || norm['item / sub-type'] || norm['name'] || '';
-        const supplier = norm['supplier'] || '';
-        const unitPrice =
-          norm['rate'] || norm['price / unit'] || norm['unit price'] || norm['price'] || '';
-        const quantity = norm['quantity'] || norm['qty'] || '';
-        const totalValue = norm['value'] || norm['total price'] || norm['total'] || '';
+        const target = byCode.get(code);
+        if (!target) continue;
 
-        // Skip separator lines, Group Total, Grand Total, and Category group header rows (no Qty/Rate)
-        const lowerDesc = itemName.toLowerCase();
-        if (lowerDesc === 'group total' || lowerDesc === 'grand total') continue;
-        if (!supplier && !unitPrice && !quantity && !totalValue) continue;
+        let supplier = '';
+        let quantity = '';
+        let unitPrice = '';
 
-        const target =
-          (code ? byCode.get(code.toLowerCase()) : undefined) ||
-          (itemName ? byName.get(normalizeText(itemName)) : undefined);
-
-        if (!target) {
-          unmatchedItems.push(code ? `${code} (${itemName})` : itemName);
-          continue;
+        // Format A (ERP Report): [Code, Description, UOM, (blank), Quantity, Rate, Value]
+        if (isNumeric(row[4] || '') || isNumeric(row[5] || '')) {
+          quantity = isNumeric(row[4] || '') ? cleanNumber(row[4]) : '';
+          unitPrice = isNumeric(row[5] || '') ? cleanNumber(row[5]) : '';
+        }
+        // Format B (7-col with Supplier): [Code, Category, Item, Unit, Supplier, Price/Unit, Qty]
+        else if (row.length >= 7 && (isNumeric(row[5] || '') || isNumeric(row[6] || ''))) {
+          supplier = (row[4] || '').trim();
+          unitPrice = isNumeric(row[5] || '') ? cleanNumber(row[5]) : '';
+          quantity = isNumeric(row[6] || '') ? cleanNumber(row[6]) : '';
         }
 
-        // Populate form state only — user must still click "Save & View Report" to commit to DB
+        if (!supplier && !unitPrice && !quantity) continue;
+
+        // Update UI form state only (does NOT write to DB until user clicks Save)
         if (supplier) handleFieldChange(target.id, 'supplier', supplier);
         if (unitPrice) handleFieldChange(target.id, 'unitPrice', unitPrice);
         if (quantity) handleFieldChange(target.id, 'quantity', quantity);
-        if (!unitPrice && totalValue) handleFieldChange(target.id, 'totalPrice', totalValue);
 
         categoriesToOpen[target.category] = true;
         matchedCount += 1;
@@ -201,24 +202,19 @@ export function BulkCsvImportBar({
       if (matchedCount > 0) {
         onCategoriesImported(categoriesToOpen);
         setStatus({
-          type: unmatchedItems.length > 0 ? 'warning' : 'success',
-          text:
-            unmatchedItems.length > 0
-              ? `Loaded ${matchedCount} items into the form (${unmatchedItems.length} CSV codes not found in your Grocery List). Review below and click Save & View Report.`
-              : `Loaded ${matchedCount} items into the form from "${file.name}". Review values below and click Save & View Report.`,
-          unmatched: unmatchedItems,
+          type: 'success',
+          text: `Loaded ${matchedCount} matching items from "${file.name}". Review the updated rows below and click Save & View Report.`,
         });
       } else {
         setStatus({
           type: 'error',
-          text: `No matching item codes found in "${file.name}". Ensure your Grocery List has matching Item Codes (e.g., 101001, 102004).`,
-          unmatched: unmatchedItems.slice(0, 15),
+          text: `No matching item codes with valid Quantity/Rate found in "${file.name}".`,
         });
       }
     } catch {
       setStatus({
         type: 'error',
-        text: 'Could not read the CSV file. Please verify the file is a valid .csv export.',
+        text: 'Could not read the file. Please upload a valid .xlsx, .xls, or .csv file.',
       });
     } finally {
       e.target.value = '';
@@ -229,8 +225,8 @@ export function BulkCsvImportBar({
     <>
       <div className="mb-4 bg-white dark:bg-neutral-900 border border-transparent dark:border-neutral-800 px-4 py-3 rounded-xl shadow flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
         <div className="text-xs text-gray-600 dark:text-gray-300">
-          <span className="font-semibold text-gray-800 dark:text-white">Bulk Excel / CSV Entry:</span>{' '}
-          Upload your ERP stock report (<code className="font-mono">Code, Description, Quantity, Rate</code>) or template <code className="font-mono">.csv</code>.
+          <span className="font-semibold text-gray-800 dark:text-white">Bulk Excel Import:</span>{' '}
+          Upload <code className="font-mono">.xlsx</code>, <code className="font-mono">.xls</code>, or <code className="font-mono">.csv</code> to fill matching item codes automatically.
         </div>
 
         <div className="flex flex-wrap items-center gap-2 shrink-0">
@@ -239,13 +235,13 @@ export function BulkCsvImportBar({
             onClick={handleDownloadTemplate}
             className="px-3 py-1.5 rounded-lg border border-gray-300 dark:border-neutral-700 bg-gray-50 dark:bg-neutral-800 hover:bg-gray-100 dark:hover:bg-neutral-700 text-xs font-semibold text-gray-700 dark:text-gray-200 transition cursor-pointer"
           >
-            ↓ Download Template
+            ↓ Download Template (.xlsx)
           </button>
 
           <input
             ref={fileInputRef}
             type="file"
-            accept=".csv"
+            accept=".xlsx,.xls,.csv"
             onChange={handleFileUpload}
             className="hidden"
           />
@@ -256,42 +252,27 @@ export function BulkCsvImportBar({
             onClick={() => fileInputRef.current?.click()}
             className="px-3 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-700 disabled:bg-gray-400 dark:disabled:bg-neutral-700 text-white text-xs font-semibold transition cursor-pointer"
           >
-            ↑ Upload Excel (CSV)
+            ↑ Upload Excel
           </button>
         </div>
       </div>
 
       {status && (
         <div
-          className={`mb-4 px-4 py-3 rounded-xl border text-xs space-y-1.5 ${
+          className={`mb-4 px-4 py-3 rounded-xl border text-xs flex items-center justify-between gap-3 ${
             status.type === 'success'
               ? 'bg-emerald-50 dark:bg-emerald-950/50 border-emerald-200 dark:border-emerald-900 text-emerald-800 dark:text-emerald-300'
-              : status.type === 'warning'
-              ? 'bg-amber-50 dark:bg-amber-950/50 border-amber-200 dark:border-amber-800 text-amber-800 dark:text-amber-300'
               : 'bg-red-50 dark:bg-red-950/50 border-red-200 dark:border-red-900 text-red-700 dark:text-red-300'
           }`}
         >
-          <div className="flex items-start justify-between gap-3">
-            <span>{status.text}</span>
-            <button
-              type="button"
-              onClick={() => setStatus(null)}
-              className="font-bold hover:opacity-75 cursor-pointer shrink-0"
-            >
-              ✕
-            </button>
-          </div>
-
-          {status.unmatched && status.unmatched.length > 0 && (
-            <details className="pt-1">
-              <summary className="cursor-pointer font-semibold underline">
-                View {status.unmatched.length} skipped/unmatched item codes
-              </summary>
-              <p className="mt-1 font-mono text-[11px] opacity-90 break-words">
-                {status.unmatched.join(', ')}
-              </p>
-            </details>
-          )}
+          <span>{status.text}</span>
+          <button
+            type="button"
+            onClick={() => setStatus(null)}
+            className="font-bold hover:opacity-75 cursor-pointer"
+          >
+            ✕
+          </button>
         </div>
       )}
     </>
