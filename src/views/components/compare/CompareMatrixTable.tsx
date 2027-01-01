@@ -1,6 +1,11 @@
 'use client';
 
-import { Fragment, useMemo, useState } from 'react';
+import { Fragment, useCallback, useMemo } from 'react';
+import { useCategorySearch } from '@/hooks/useCategorySearch';
+import {
+  SearchInput,
+  CategoryListToolbar,
+} from '@/views/components/shared/CategoryListControls';
 
 interface Branch {
   id?: string;
@@ -43,33 +48,34 @@ export function CompareMatrixTable({
   branchTotals,
   loading,
 }: CompareMatrixTableProps) {
-  const [expanded, setExpanded] = useState<Record<string, boolean>>({});
-  const [searchQuery, setSearchQuery] = useState('');
+  const getCategory = useCallback(
+    (item: GroceryItem) => item.category || 'General',
+    []
+  );
+  const getSortLabel = useCallback(
+    (item: GroceryItem) => item.name || item.item_code || '',
+    []
+  );
+  const getSearchText = useCallback(
+    (item: GroceryItem) => `${item.item_code || ''} ${item.name || ''}`,
+    []
+  );
 
-  const groupedItems = useMemo(() => {
-    const q = searchQuery.trim().toLowerCase();
-    const map = new Map<string, GroceryItem[]>();
+  const {
+    searchQuery,
+    setSearchQuery,
+    isSearching,
+    groups: rawGroups,
+    multiItemCats,
+    allExpanded,
+    isCategoryOpen,
+    toggleCategory,
+    toggleAll,
+  } = useCategorySearch({ items, getCategory, getSortLabel, getSearchText });
 
-    for (const item of items) {
-      const cat = item.category || 'General';
-      if (q) {
-        const matchesCat = cat.toLowerCase().includes(q);
-        const matchesItem =
-          (item.item_code || '').toLowerCase().includes(q) ||
-          (item.name || '').toLowerCase().includes(q);
-        if (!matchesCat && !matchesItem) continue;
-      }
-      const list = map.get(cat) ?? [];
-      list.push(item);
-      map.set(cat, list);
-    }
-
-    return Array.from(map.entries())
-      .sort(([a], [b]) => a.localeCompare(b))
-      .map(([category, catItems]) => {
-        const sortedItems = [...catItems].sort((a, b) =>
-          (a.name || a.item_code || '').localeCompare(b.name || b.item_code || '')
-        );
+  const groupedItems = useMemo(
+    () =>
+      rawGroups.map(({ category, items: sortedItems }) => {
         const branchSums: Record<string, number> = {};
         for (const b of selectedBranches) {
           const bId = b.id!;
@@ -81,23 +87,9 @@ export function CompareMatrixTable({
             .reduce((sum, r) => sum + r.totalPrice, 0);
         }
         return { category, items: sortedItems, branchSums };
-      });
-  }, [items, searchQuery, selectedBranches, stockRows]);
-
-  const isSearching = searchQuery.trim().length > 0;
-  const multiItemCats = groupedItems
-    .filter((g) => g.items.length > 1)
-    .map((g) => g.category);
-  const allExpanded =
-    multiItemCats.length > 0 && multiItemCats.every((cat) => expanded[cat]);
-
-  const toggleCategory = (category: string) =>
-    setExpanded((prev) => ({ ...prev, [category]: !prev[category] }));
-
-  const toggleAllCategories = () =>
-    setExpanded(
-      allExpanded ? {} : Object.fromEntries(multiItemCats.map((cat) => [cat, true]))
-    );
+      }),
+    [rawGroups, selectedBranches, stockRows]
+  );
 
   const renderItemRow = (item: GroceryItem, singleCategory?: string) => {
     const isSubItem = !singleCategory;
@@ -172,8 +164,7 @@ export function CompareMatrixTable({
       </tr>
     );
   };
-
-    if (selectedBranches.length === 0 || selectedMonths.length === 0 || loading) {
+  if (selectedBranches.length === 0 || selectedMonths.length === 0 || loading) {
     return (
       <div className="bg-white dark:bg-neutral-900 border border-transparent dark:border-neutral-800 rounded-xl shadow p-8 text-center text-gray-500 dark:text-gray-400 text-sm">
         {selectedBranches.length === 0
@@ -188,63 +179,16 @@ export function CompareMatrixTable({
   return (
     <div className="space-y-3">
       <div className="bg-white dark:bg-neutral-900 border border-transparent dark:border-neutral-800 p-4 rounded-xl shadow">
-        <label className="block text-xs font-medium text-gray-500 dark:text-gray-400 mb-1">
-          Search Item / Category
-        </label>
-        <div className="relative">
-          <svg
-            className="w-4 h-4 text-gray-400 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none"
-            fill="none"
-            stroke="currentColor"
-            strokeWidth={2}
-            viewBox="0 0 24 24"
-          >
-            <path
-              strokeLinecap="round"
-              strokeLinejoin="round"
-              d="M21 21l-4.35-4.35m0 0A7.5 7.5 0 104.5 4.5a7.5 7.5 0 0012.15 12.15z"
-            />
-          </svg>
-          <input
-            type="text"
-            value={searchQuery}
-            onChange={(e) => setSearchQuery(e.target.value)}
-            placeholder="Search by item code, item name, or category..."
-            className="w-full border border-gray-300 dark:border-neutral-700 rounded-lg pl-9 pr-8 py-2.5 bg-white dark:bg-neutral-800 text-gray-900 dark:text-white text-sm"
-          />
-          {searchQuery && (
-            <button
-              type="button"
-              onClick={() => setSearchQuery('')}
-              aria-label="Clear search"
-              className="absolute right-2.5 top-1/2 -translate-y-1/2 text-xs text-gray-400 hover:text-gray-600 dark:hover:text-gray-200 cursor-pointer"
-            >
-              ✕
-            </button>
-          )}
-        </div>
+        <SearchInput value={searchQuery} onChange={setSearchQuery} />
       </div>
 
-      {groupedItems.length > 0 && (
-        <div className="flex justify-between items-center px-1 text-xs">
-          <span className="font-medium text-gray-500 dark:text-gray-400">
-            {groupedItems.length}{' '}
-            {groupedItems.length === 1 ? 'Category' : 'Categories'}
-            {!isSearching &&
-              multiItemCats.length > 0 &&
-              ' • Click multi-item rows to expand'}
-          </span>
-          {!isSearching && multiItemCats.length > 0 && (
-            <button
-              type="button"
-              onClick={toggleAllCategories}
-              className="font-semibold text-purple-600 dark:text-purple-400 hover:underline cursor-pointer"
-            >
-              {allExpanded ? 'Collapse All' : 'Expand All'}
-            </button>
-          )}
-        </div>
-      )}
+      <CategoryListToolbar
+        categoryCount={groupedItems.length}
+        multiItemCount={multiItemCats.length}
+        isSearching={isSearching}
+        allExpanded={allExpanded}
+        onToggleAll={toggleAll}
+      />
 
       <div className="bg-white dark:bg-neutral-900 border border-transparent dark:border-neutral-800 rounded-xl shadow overflow-hidden">
         {groupedItems.length === 0 ? (
@@ -281,7 +225,7 @@ export function CompareMatrixTable({
                     return renderItemRow(catItems[0], category);
                   }
 
-                  const isOpen = isSearching || !!expanded[category];
+                  const isOpen = isCategoryOpen(category);
                   return (
                     <Fragment key={category}>
                       <tr

@@ -1,8 +1,13 @@
 'use client';
 
-import { Fragment, Suspense, useMemo, useState } from 'react';
+import { Fragment, Suspense, useCallback, useMemo } from 'react';
 import Link from 'next/link';
 import { useViewStockController } from '@/controllers/useViewStockController';
+import { useCategorySearch } from '@/hooks/useCategorySearch';
+import {
+  SearchInput,
+  CategoryListToolbar,
+} from '@/views/components/shared/CategoryListControls';
 
 const HEADERS = [
   { label: 'Category', align: '' },
@@ -44,53 +49,39 @@ function StockRow({ row, category, isSubItem = false }: { row: any; category?: s
 function StockReport() {
   const { branches, selectedBranch, setSelectedBranch, date, setDate, stockData, loading, noBranchesAssigned, grandTotal } =
     useViewStockController();
-  const [expanded, setExpanded] = useState<Record<string, boolean>>({});
-  const [searchQuery, setSearchQuery] = useState('');
 
-  const groups = useMemo(() => {
-    const q = searchQuery.trim().toLowerCase();
-    const map = new Map<string, { category: string; items: typeof stockData; total: number }>();
+  const getCategory = useCallback((row: any) => row.grocery_items?.category || 'General', []);
+  const getSortLabel = useCallback((row: any) => row.grocery_items?.name || row.grocery_items?.item_code || '', []);
+  const getSearchText = useCallback(
+    (row: any) => `${row.grocery_items?.item_code || ''} ${row.grocery_items?.name || ''} ${row.supplier || ''}`,
+    []
+  );
 
-    for (const row of stockData) {
-      const cat = row.grocery_items?.category || 'General';
-      if (q) {
-        const matchesCat = cat.toLowerCase().includes(q);
-        const matchesRow =
-          (row.grocery_items?.item_code || '').toLowerCase().includes(q) ||
-          (row.grocery_items?.name || '').toLowerCase().includes(q) ||
-          (row.supplier || '').toLowerCase().includes(q);
-        if (!matchesCat && !matchesRow) continue;
-      }
+  const {
+    searchQuery,
+    setSearchQuery,
+    isSearching,
+    groups: rawGroups,
+    multiItemCats,
+    allExpanded,
+    isCategoryOpen,
+    toggleCategory,
+    toggleAll,
+  } = useCategorySearch({ items: stockData, getCategory, getSortLabel, getSearchText });
 
-      const entry = map.get(cat) ?? { category: cat, items: [], total: 0 };
-      entry.items.push(row);
-      entry.total += Number(row.total_price || 0);
-      map.set(cat, entry);
-    }
-
-    return Array.from(map.values())
-      .sort((a, b) => a.category.localeCompare(b.category))
-      .map((g) => ({
+  const groups = useMemo(
+    () =>
+      rawGroups.map((g) => ({
         ...g,
-        items: [...g.items].sort((a, b) =>
-          (a.grocery_items?.name || a.grocery_items?.item_code || '').localeCompare(
-            b.grocery_items?.name || b.grocery_items?.item_code || ''
-          )
-        ),
-      }));
-  }, [stockData, searchQuery]);
+        total: g.items.reduce((sum, r) => sum + Number(r.total_price || 0), 0),
+      })),
+    [rawGroups]
+  );
 
-  const isSearching = searchQuery.trim().length > 0;
   const filteredTotal = useMemo(
     () => (isSearching ? groups.reduce((sum, g) => sum + g.total, 0) : grandTotal),
     [groups, isSearching, grandTotal]
   );
-
-  const multiItemCats = groups.filter((g) => g.items.length > 1).map((g) => g.category);
-  const allExpanded = multiItemCats.length > 0 && multiItemCats.every((c) => expanded[c]);
-
-  const toggleAll = () =>
-    setExpanded(allExpanded ? {} : Object.fromEntries(multiItemCats.map((c) => [c, true])));
 
   return (
     <main className="max-w-5xl mx-auto p-6">
@@ -124,51 +115,21 @@ function StockReport() {
               <label className="block text-xs font-medium text-gray-500 dark:text-gray-400 mb-1">Date</label>
               <input type="date" value={date} onChange={(e) => setDate(e.target.value)} className="w-full border border-gray-300 dark:border-neutral-700 rounded-lg p-2.5 bg-white dark:bg-neutral-800 text-gray-900 dark:text-white dark:[color-scheme:dark]" />
             </div>
-            <div>
-              <label className="block text-xs font-medium text-gray-500 dark:text-gray-400 mb-1">Search Item / Category</label>
-              <div className="relative">
-                <svg
-                  className="w-4 h-4 text-gray-400 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none"
-                  fill="none"
-                  stroke="currentColor"
-                  strokeWidth={2}
-                  viewBox="0 0 24 24"
-                >
-                  <path strokeLinecap="round" strokeLinejoin="round" d="M21 21l-4.35-4.35m0 0A7.5 7.5 0 104.5 4.5a7.5 7.5 0 0012.15 12.15z" />
-                </svg>
-                <input
-                  type="text"
-                  value={searchQuery}
-                  onChange={(e) => setSearchQuery(e.target.value)}
-                  placeholder="Code, item, supplier, category..."
-                  className="w-full border border-gray-300 dark:border-neutral-700 rounded-lg pl-9 pr-8 py-2.5 bg-white dark:bg-neutral-800 text-gray-900 dark:text-white text-sm"
-                />
-                {searchQuery && (
-                  <button
-                    type="button"
-                    onClick={() => setSearchQuery('')}
-                    aria-label="Clear search"
-                    className="absolute right-2.5 top-1/2 -translate-y-1/2 text-xs text-gray-400 hover:text-gray-600 dark:hover:text-gray-200 cursor-pointer"
-                  >
-                    ✕
-                  </button>
-                )}
-              </div>
-            </div>
+            <SearchInput
+              value={searchQuery}
+              onChange={setSearchQuery}
+              placeholder="Code, item, supplier, category..."
+            />
           </div>
 
-          {!loading && groups.length > 0 && (
-            <div className="flex justify-between items-center mb-2 px-1 text-xs">
-              <span className="font-medium text-gray-500 dark:text-gray-400">
-                {groups.length} {groups.length === 1 ? 'Category' : 'Categories'}
-                {!isSearching && multiItemCats.length > 0 && ' • Click multi-item rows to expand'}
-              </span>
-              {!isSearching && multiItemCats.length > 0 && (
-                <button type="button" onClick={toggleAll} className="font-semibold text-purple-600 dark:text-purple-400 hover:underline cursor-pointer">
-                  {allExpanded ? 'Collapse All' : 'Expand All'}
-                </button>
-              )}
-            </div>
+          {!loading && (
+            <CategoryListToolbar
+              categoryCount={groups.length}
+              multiItemCount={multiItemCats.length}
+              isSearching={isSearching}
+              allExpanded={allExpanded}
+              onToggleAll={toggleAll}
+            />
           )}
 
           <div className="bg-white dark:bg-neutral-900 border border-transparent dark:border-neutral-800 rounded-xl shadow overflow-hidden overflow-x-auto">
@@ -176,12 +137,7 @@ function StockReport() {
               <thead className="bg-gray-100 dark:bg-neutral-800 border-b dark:border-neutral-700">
                 <tr>
                   {HEADERS.map((h) => (
-                    <th
-                      key={h.label}
-                      className={`p-3 text-xs font-bold uppercase text-gray-700 dark:text-gray-300 ${h.align}`}
-                    >
-                      {h.label}
-                    </th>
+                    <th key={h.label} className={`p-3 text-xs font-bold uppercase text-gray-700 dark:text-gray-300 ${h.align}`}>{h.label}</th>
                   ))}
                 </tr>
               </thead>
@@ -198,42 +154,24 @@ function StockReport() {
                   </tr>
                 ) : (
                   groups.map(({ category, items, total }) => {
-                    if (items.length === 1) {
-                      return <StockRow key={category} row={items[0]} category={category} />;
-                    }
-                    const isOpen = isSearching || !!expanded[category];
+                    if (items.length === 1) return <StockRow key={category} row={items[0]} category={category} />;
+                    const isOpen = isCategoryOpen(category);
                     return (
                       <Fragment key={category}>
-                        <tr
-                          onClick={() => setExpanded((p) => ({ ...p, [category]: !p[category] }))}
-                          className="cursor-pointer border-b dark:border-neutral-800 hover:bg-purple-50/50 dark:hover:bg-neutral-800/70 transition select-none"
-                        >
+                        <tr onClick={() => toggleCategory(category)} className="cursor-pointer border-b dark:border-neutral-800 hover:bg-purple-50/50 dark:hover:bg-neutral-800/70 transition select-none">
                           <td className="p-3 text-sm font-bold text-purple-600 dark:text-purple-400">
                             <span className="inline-flex items-center gap-2">
-                              <span
-                                className={`text-xs text-gray-400 transition-transform ${
-                                  isOpen ? 'rotate-90 text-purple-600' : ''
-                                }`}
-                              >
-                                ▶
-                              </span>
+                              <span className={`text-xs text-gray-400 transition-transform ${isOpen ? 'rotate-90 text-purple-600' : ''}`}>▶</span>
                               {category}
                             </span>
                           </td>
                           <td className="p-3 text-xs text-gray-500 dark:text-gray-400" colSpan={5}>
-                            <span className="px-2 py-0.5 rounded-full text-[11px] font-medium bg-purple-50 dark:bg-purple-950/60 text-purple-700 dark:text-purple-300">
-                              {items.length} items
-                            </span>
-                            <span className="ml-2 text-gray-400">
-                              {isOpen ? 'Click to collapse' : 'Click to expand'}
-                            </span>
+                            <span className="px-2 py-0.5 rounded-full text-[11px] font-medium bg-purple-50 dark:bg-purple-950/60 text-purple-700 dark:text-purple-300">{items.length} items</span>
+                            <span className="ml-2 text-gray-400">{isOpen ? 'Click to collapse' : 'Click to expand'}</span>
                           </td>
-                          <td className="p-3 text-right text-sm font-bold text-gray-900 dark:text-white">
-                            {formatINR(total)}
-                          </td>
+                          <td className="p-3 text-right text-sm font-bold text-gray-900 dark:text-white">{formatINR(total)}</td>
                         </tr>
-                        {isOpen &&
-                          items.map((row, i) => <StockRow key={`${category}-${i}`} row={row} isSubItem />)}
+                        {isOpen && items.map((row, i) => <StockRow key={`${category}-${i}`} row={row} isSubItem />)}
                       </Fragment>
                     );
                   })
@@ -245,9 +183,7 @@ function StockReport() {
                     <td colSpan={6} className="p-3 text-sm font-bold text-gray-700 dark:text-gray-300 text-right">
                       {isSearching ? 'Filtered Total:' : 'Grand Total:'}
                     </td>
-                    <td className="p-3 text-right font-bold text-emerald-600 dark:text-emerald-400">
-                      {formatINR(filteredTotal)}
-                    </td>
+                    <td className="p-3 text-right font-bold text-emerald-600 dark:text-emerald-400">{formatINR(filteredTotal)}</td>
                   </tr>
                 </tfoot>
               )}

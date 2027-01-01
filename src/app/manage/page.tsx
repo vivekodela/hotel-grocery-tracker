@@ -1,8 +1,13 @@
 'use client';
 
-import { Fragment, useMemo, useState } from 'react';
+import { Fragment, useCallback } from 'react';
 import Link from 'next/link';
 import { useManageGroceriesController } from '@/controllers/useManageGroceriesController';
+import { useCategorySearch } from '@/hooks/useCategorySearch';
+import {
+  SearchInput,
+  CategoryListToolbar,
+} from '@/views/components/shared/CategoryListControls';
 
 export default function ManageGroceriesPage() {
   const {
@@ -35,57 +40,31 @@ export default function ManageGroceriesPage() {
     handleDeleteItem,
   } = useManageGroceriesController();
 
-  const [expanded, setExpanded] = useState<Record<string, boolean>>({});
-  const [searchQuery, setSearchQuery] = useState('');
+  const getCategory = useCallback(
+    (item: (typeof items)[number]) => item.category || 'General',
+    []
+  );
+  const getSortLabel = useCallback(
+    (item: (typeof items)[number]) => item.name || item.item_code || '',
+    []
+  );
+  const getSearchText = useCallback(
+    (item: (typeof items)[number]) =>
+      `${item.item_code || ''} ${item.name || ''} ${item.unit || ''}`,
+    []
+  );
 
-  const groupedItems = useMemo(() => {
-    const q = searchQuery.trim().toLowerCase();
-    const map = new Map<string, typeof items>();
-
-    for (const item of items) {
-      const cat = item.category || 'General';
-      if (q) {
-        const matchesCat = cat.toLowerCase().includes(q);
-        const matchesItem =
-          (item.item_code || '').toLowerCase().includes(q) ||
-          (item.name || '').toLowerCase().includes(q) ||
-          (item.unit || '').toLowerCase().includes(q);
-        if (!matchesCat && !matchesItem) continue;
-      }
-      const list = map.get(cat) ?? [];
-      list.push(item);
-      map.set(cat, list);
-    }
-
-    return Array.from(map.entries())
-      .sort(([a], [b]) => a.localeCompare(b))
-      .map(
-        ([cat, list]) =>
-          [
-            cat,
-            [...list].sort((a, b) =>
-              (a.name || a.item_code || '').localeCompare(
-                b.name || b.item_code || ''
-              )
-            ),
-          ] as [string, typeof items]
-      );
-  }, [items, searchQuery]);
-
-  const isSearching = searchQuery.trim().length > 0;
-  const multiItemCats = groupedItems
-    .filter(([, list]) => list.length > 1)
-    .map(([cat]) => cat);
-  const allExpanded =
-    multiItemCats.length > 0 && multiItemCats.every((cat) => expanded[cat]);
-
-  const toggleCategory = (cat: string) =>
-    setExpanded((prev) => ({ ...prev, [cat]: !prev[cat] }));
-
-  const toggleAllCategories = () =>
-    setExpanded(
-      allExpanded ? {} : Object.fromEntries(multiItemCats.map((cat) => [cat, true]))
-    );
+  const {
+    searchQuery,
+    setSearchQuery,
+    isSearching,
+    groups: groupedItems,
+    multiItemCats,
+    allExpanded,
+    isCategoryOpen,
+    toggleCategory,
+    toggleAll,
+  } = useCategorySearch({ items, getCategory, getSortLabel, getSearchText });
 
   const renderItemRow = (item: (typeof items)[number], singleCategory?: string) => {
     const id = item.id!;
@@ -208,7 +187,6 @@ export default function ManageGroceriesPage() {
       </tr>
     );
   };
-
   if (!authorized) {
     return (
       <div className="min-h-[80vh] flex items-center justify-center text-gray-500 dark:text-gray-400">
@@ -241,9 +219,7 @@ export default function ManageGroceriesPage() {
         onSubmit={handleAddItem}
         className="bg-white dark:bg-neutral-900 border border-transparent dark:border-neutral-800 p-6 rounded-xl shadow space-y-4"
       >
-        <h2 className="font-semibold text-gray-800 dark:text-gray-200">
-          Add New Grocery Item
-        </h2>
+        <h2 className="font-semibold text-gray-800 dark:text-gray-200">Add New Grocery Item</h2>
         <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-4 gap-3">
           <input
             type="text"
@@ -301,63 +277,20 @@ export default function ManageGroceriesPage() {
       {/* Search & Expand All / Collapse All Controls */}
       <div className="space-y-2">
         <div className="bg-white dark:bg-neutral-900 border border-transparent dark:border-neutral-800 p-4 rounded-xl shadow">
-          <label className="block text-xs font-medium text-gray-500 dark:text-gray-400 mb-1">
-            Search Item / Category
-          </label>
-          <div className="relative">
-            <svg
-              className="w-4 h-4 text-gray-400 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none"
-              fill="none"
-              stroke="currentColor"
-              strokeWidth={2}
-              viewBox="0 0 24 24"
-            >
-              <path
-                strokeLinecap="round"
-                strokeLinejoin="round"
-                d="M21 21l-4.35-4.35m0 0A7.5 7.5 0 104.5 4.5a7.5 7.5 0 0012.15 12.15z"
-              />
-            </svg>
-            <input
-              type="text"
-              value={searchQuery}
-              onChange={(e) => setSearchQuery(e.target.value)}
-              placeholder="Search by item code, item name, unit, or category..."
-              className="w-full border border-gray-300 dark:border-neutral-700 rounded-lg pl-9 pr-8 py-2.5 bg-white dark:bg-neutral-800 text-gray-900 dark:text-white text-sm"
-            />
-            {searchQuery && (
-              <button
-                type="button"
-                onClick={() => setSearchQuery('')}
-                aria-label="Clear search"
-                className="absolute right-2.5 top-1/2 -translate-y-1/2 text-xs text-gray-400 hover:text-gray-600 dark:hover:text-gray-200 cursor-pointer"
-              >
-                ✕
-              </button>
-            )}
-          </div>
+          <SearchInput
+            value={searchQuery}
+            onChange={setSearchQuery}
+            placeholder="Search by item code, item name, unit, or category..."
+          />
         </div>
 
-        {groupedItems.length > 0 && (
-          <div className="flex justify-between items-center px-1 text-xs">
-            <span className="font-medium text-gray-500 dark:text-gray-400">
-              {groupedItems.length}{' '}
-              {groupedItems.length === 1 ? 'Category' : 'Categories'}
-              {!isSearching &&
-                multiItemCats.length > 0 &&
-                ' • Click multi-item rows to expand'}
-            </span>
-            {!isSearching && multiItemCats.length > 0 && (
-              <button
-                type="button"
-                onClick={toggleAllCategories}
-                className="font-semibold text-purple-600 dark:text-purple-400 hover:underline cursor-pointer"
-              >
-                {allExpanded ? 'Collapse All' : 'Expand All'}
-              </button>
-            )}
-          </div>
-        )}
+        <CategoryListToolbar
+          categoryCount={groupedItems.length}
+          multiItemCount={multiItemCats.length}
+          isSearching={isSearching}
+          allExpanded={allExpanded}
+          onToggleAll={toggleAll}
+        />
       </div>
 
       {/* Grouped Grocery Items Table */}
@@ -387,12 +320,12 @@ export default function ManageGroceriesPage() {
               </tr>
             </thead>
             <tbody>
-              {groupedItems.map(([catName, catItems]) => {
+              {groupedItems.map(({ category: catName, items: catItems }) => {
                 if (catItems.length === 1) {
                   return renderItemRow(catItems[0], catName);
                 }
 
-                const isOpen = isSearching || !!expanded[catName];
+                const isOpen = isCategoryOpen(catName);
                 return (
                   <Fragment key={catName}>
                     <tr

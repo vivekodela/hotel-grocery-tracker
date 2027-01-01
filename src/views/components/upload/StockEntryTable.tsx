@@ -1,7 +1,9 @@
 'use client';
 
-import { FormEvent, useMemo } from 'react';
+import { FormEvent, useCallback, useEffect, useMemo } from 'react';
 import { StockEntry } from '@/controllers/useUploadController';
+import { useCategorySearch } from '@/hooks/useCategorySearch';
+import { CategoryListToolbar } from '@/views/components/shared/CategoryListControls';
 
 interface GroceryItem {
   id?: string;
@@ -26,7 +28,12 @@ interface StockEntryTableProps {
   handleSubmit: (e: FormEvent) => void;
 }
 
-const EMPTY_ENTRY: StockEntry = { unitPrice: '', quantity: '', totalPrice: '', supplier: '' };
+const EMPTY_ENTRY: StockEntry = {
+  unitPrice: '',
+  quantity: '',
+  totalPrice: '',
+  supplier: '',
+};
 
 const HEADERS = [
   { label: 'Item Code', span: 'col-span-2' },
@@ -54,35 +61,39 @@ export function StockEntryTable({
   handleFieldChange,
   handleSubmit,
 }: StockEntryTableProps) {
-  const filteredGroups = useMemo(() => {
-    const q = searchQuery.trim().toLowerCase();
-    const result: [string, GroceryItem[]][] = [];
+  const flatItems = useMemo(
+    () =>
+      Object.entries(groupedItems).flatMap(([category, list]) =>
+        list.map((item) => ({ ...item, category: item.category || category }))
+      ),
+    [groupedItems]
+  );
 
-    for (const [categoryName, categoryItems] of Object.entries(groupedItems)) {
-      if (!q) {
-        result.push([categoryName, categoryItems]);
-        continue;
-      }
-      if (categoryName.toLowerCase().includes(q)) {
-        result.push([categoryName, categoryItems]);
-      } else {
-        const matchedItems = categoryItems.filter(
-          (item) =>
-            (item.item_code || '').toLowerCase().includes(q) ||
-            (item.name || '').toLowerCase().includes(q)
-        );
-        if (matchedItems.length > 0) {
-          result.push([categoryName, matchedItems]);
-        }
-      }
-    }
-    return result;
-  }, [groupedItems, searchQuery]);
+  const getCategory = useCallback(
+    (item: GroceryItem) => item.category || 'General',
+    []
+  );
+  const getSortLabel = useCallback(
+    (item: GroceryItem) => item.name || item.item_code || '',
+    []
+  );
+  const getSearchText = useCallback(
+    (item: GroceryItem) => `${item.item_code || ''} ${item.name || ''}`,
+    []
+  );
 
-  const isSearching = searchQuery.trim().length > 0;
-  const multiItemCats = filteredGroups
-    .filter(([, items]) => items.length > 1)
-    .map(([cat]) => cat);
+  const { setSearchQuery, isSearching, groups, multiItemCats } =
+    useCategorySearch({
+      items: flatItems,
+      getCategory,
+      getSortLabel,
+      getSearchText,
+    });
+
+  useEffect(() => {
+    setSearchQuery(searchQuery);
+  }, [searchQuery, setSearchQuery]);
+
   const allExpanded =
     multiItemCats.length > 0 && multiItemCats.every((cat) => expanded[cat]);
 
@@ -182,26 +193,15 @@ export function StockEntryTable({
       </div>
     );
   };
-
   return (
     <>
-      {filteredGroups.length > 0 && (
-        <div className="flex justify-between items-center mb-2 px-1 text-xs">
-          <span className="font-medium text-gray-500 dark:text-gray-400">
-            {filteredGroups.length} {filteredGroups.length === 1 ? 'Category' : 'Categories'}
-            {!isSearching && multiItemCats.length > 0 && ' • Click multi-item categories to expand'}
-          </span>
-          {!isSearching && multiItemCats.length > 0 && (
-            <button
-              type="button"
-              onClick={toggleAll}
-              className="font-semibold text-purple-600 dark:text-purple-400 hover:underline cursor-pointer"
-            >
-              {allExpanded ? 'Collapse All' : 'Expand All'}
-            </button>
-          )}
-        </div>
-      )}
+      <CategoryListToolbar
+        categoryCount={groups.length}
+        multiItemCount={multiItemCats.length}
+        isSearching={isSearching}
+        allExpanded={allExpanded}
+        onToggleAll={toggleAll}
+      />
 
       <form
         onSubmit={handleSubmit}
@@ -221,13 +221,13 @@ export function StockEntryTable({
           ))}
         </div>
 
-        {filteredGroups.length === 0 ? (
+        {groups.length === 0 ? (
           <div className="p-8 text-center text-sm text-gray-500 dark:text-gray-400">
             No items or categories match &ldquo;{searchQuery}&rdquo;.
           </div>
         ) : (
           <div>
-            {filteredGroups.map(([categoryName, categoryItems]) => {
+            {groups.map(({ category: categoryName, items: categoryItems }) => {
               if (categoryItems.length === 1) {
                 return (
                   <div
@@ -273,8 +273,7 @@ export function StockEntryTable({
                         </span>
                       )}
                       <span className="px-2 py-0.5 rounded-full text-[11px] font-medium bg-purple-100/80 dark:bg-purple-950/70 text-purple-700 dark:text-purple-300">
-                        {categoryItems.length}{' '}
-                        {categoryItems.length === 1 ? 'item' : 'items'}
+                        {categoryItems.length} items
                       </span>
                     </span>
                   </button>
