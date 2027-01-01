@@ -28,7 +28,7 @@ export default function CompareBranchesPage() {
   const chronologicalMonths = [...past12Months].reverse();
 
   return (
-    <main className="max-w-5xl mx-auto p-6 space-y-6">
+    <main className="w-full px-4 sm:px-6 lg:px-8 py-6 space-y-6">
       <div className="flex justify-between items-center">
         <Link
           href="/"

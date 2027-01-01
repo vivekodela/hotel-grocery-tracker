@@ -80,16 +80,108 @@ export function StockEntryTable({
   }, [groupedItems, searchQuery]);
 
   const isSearching = searchQuery.trim().length > 0;
+  const multiItemCats = filteredGroups
+    .filter(([, items]) => items.length > 1)
+    .map(([cat]) => cat);
   const allExpanded =
-    filteredGroups.length > 0 && filteredGroups.every(([cat]) => expanded[cat]);
+    multiItemCats.length > 0 && multiItemCats.every((cat) => expanded[cat]);
 
   const toggleCategory = (categoryName: string) =>
     setExpanded((prev) => ({ ...prev, [categoryName]: !prev[categoryName] }));
 
   const toggleAll = () =>
     setExpanded(
-      allExpanded ? {} : Object.fromEntries(filteredGroups.map(([cat]) => [cat, true]))
+      allExpanded ? {} : Object.fromEntries(multiItemCats.map((cat) => [cat, true]))
     );
+
+  const renderItemRow = (item: GroceryItem, singleCategoryName?: string) => {
+    const id = item.id!;
+    const entry = entries[id] || EMPTY_ENTRY;
+
+    return (
+      <div
+        key={id}
+        className="grid grid-cols-1 lg:grid-cols-12 gap-3 items-center px-4 py-2.5 border-b border-gray-100 dark:border-neutral-800/70 last:border-b-0 hover:bg-gray-50/70 dark:hover:bg-neutral-800/40 text-sm"
+      >
+        <div className="lg:col-span-2 flex flex-wrap items-center gap-1.5">
+          {singleCategoryName && (
+            <span className="text-[11px] font-bold uppercase tracking-wider text-purple-700 dark:text-purple-400">
+              {singleCategoryName}
+            </span>
+          )}
+          <span className="font-mono text-xs font-semibold px-2 py-0.5 rounded bg-gray-100 dark:bg-neutral-800 text-gray-700 dark:text-gray-300">
+            {item.item_code || '—'}
+          </span>
+        </div>
+
+        <div className="lg:col-span-3 font-medium text-gray-800 dark:text-gray-200">
+          {item.name || item.category}{' '}
+          <span className="text-gray-500 dark:text-gray-400 text-xs font-normal">
+            ({item.unit})
+          </span>
+        </div>
+
+        <div className="lg:col-span-2">
+          <label className="block lg:hidden text-xs text-gray-500 mb-0.5">
+            Supplier
+          </label>
+          <input
+            type="text"
+            placeholder="Supplier name"
+            disabled={isDateLocked}
+            value={entry.supplier}
+            onChange={(e) => handleFieldChange(id, 'supplier', e.target.value)}
+            className={INPUT_CLS}
+          />
+        </div>
+
+        <div className="lg:col-span-2">
+          <label className="block lg:hidden text-xs text-gray-500 mb-0.5">
+            Price / Unit
+          </label>
+          <input
+            type="text"
+            inputMode="decimal"
+            placeholder="0.00"
+            disabled={isDateLocked}
+            value={entry.unitPrice}
+            onChange={(e) => handleFieldChange(id, 'unitPrice', e.target.value)}
+            className={`${INPUT_CLS} text-right`}
+          />
+        </div>
+
+        <div className="lg:col-span-1">
+          <label className="block lg:hidden text-xs text-gray-500 mb-0.5">
+            Qty
+          </label>
+          <input
+            type="text"
+            inputMode="decimal"
+            placeholder="0"
+            disabled={isDateLocked}
+            value={entry.quantity}
+            onChange={(e) => handleFieldChange(id, 'quantity', e.target.value)}
+            className={`${INPUT_CLS} text-right`}
+          />
+        </div>
+
+        <div className="lg:col-span-2">
+          <label className="block lg:hidden text-xs text-gray-500 mb-0.5">
+            Total Price
+          </label>
+          <input
+            type="text"
+            inputMode="decimal"
+            placeholder="0.00"
+            disabled={isDateLocked}
+            value={entry.totalPrice}
+            onChange={(e) => handleFieldChange(id, 'totalPrice', e.target.value)}
+            className={`${INPUT_CLS} text-right font-semibold !bg-gray-50 dark:!bg-neutral-800/90`}
+          />
+        </div>
+      </div>
+    );
+  };
 
   return (
     <>
@@ -97,9 +189,9 @@ export function StockEntryTable({
         <div className="flex justify-between items-center mb-2 px-1 text-xs">
           <span className="font-medium text-gray-500 dark:text-gray-400">
             {filteredGroups.length} {filteredGroups.length === 1 ? 'Category' : 'Categories'}
-            {!isSearching && ' • Click any category to expand'}
+            {!isSearching && multiItemCats.length > 0 && ' • Click multi-item categories to expand'}
           </span>
-          {!isSearching && (
+          {!isSearching && multiItemCats.length > 0 && (
             <button
               type="button"
               onClick={toggleAll}
@@ -136,6 +228,17 @@ export function StockEntryTable({
         ) : (
           <div>
             {filteredGroups.map(([categoryName, categoryItems]) => {
+              if (categoryItems.length === 1) {
+                return (
+                  <div
+                    key={categoryName}
+                    className="border-b dark:border-neutral-800 last:border-b-0"
+                  >
+                    {renderItemRow(categoryItems[0], categoryName)}
+                  </div>
+                );
+              }
+
               const isOpen = isSearching || !!expanded[categoryName];
               const filledCount = categoryItems.filter((item) => {
                 const e = entries[item.id!];
@@ -143,7 +246,10 @@ export function StockEntryTable({
               }).length;
 
               return (
-                <div key={categoryName} className="border-b dark:border-neutral-800 last:border-b-0">
+                <div
+                  key={categoryName}
+                  className="border-b dark:border-neutral-800 last:border-b-0"
+                >
                   <button
                     type="button"
                     onClick={() => toggleCategory(categoryName)}
@@ -167,94 +273,13 @@ export function StockEntryTable({
                         </span>
                       )}
                       <span className="px-2 py-0.5 rounded-full text-[11px] font-medium bg-purple-100/80 dark:bg-purple-950/70 text-purple-700 dark:text-purple-300">
-                        {categoryItems.length} {categoryItems.length === 1 ? 'item' : 'items'}
+                        {categoryItems.length}{' '}
+                        {categoryItems.length === 1 ? 'item' : 'items'}
                       </span>
                     </span>
                   </button>
 
-                  {isOpen &&
-                    categoryItems.map((item) => {
-                      const id = item.id!;
-                      const entry = entries[id] || EMPTY_ENTRY;
-                      return (
-                        <div
-                          key={id}
-                          className="grid grid-cols-1 lg:grid-cols-12 gap-3 items-center px-4 py-2.5 border-b border-gray-100 dark:border-neutral-800/70 last:border-b-0 hover:bg-gray-50/70 dark:hover:bg-neutral-800/40 text-sm"
-                        >
-                          <div className="lg:col-span-2">
-                            <span className="font-mono text-xs font-semibold px-2 py-0.5 rounded bg-gray-100 dark:bg-neutral-800 text-gray-700 dark:text-gray-300">
-                              {item.item_code || '—'}
-                            </span>
-                          </div>
-
-                          <div className="lg:col-span-3 font-medium text-gray-800 dark:text-gray-200">
-                            {item.name || item.category}{' '}
-                            <span className="text-gray-500 dark:text-gray-400 text-xs font-normal">
-                              ({item.unit})
-                            </span>
-                          </div>
-
-                          <div className="lg:col-span-2">
-                            <label className="block lg:hidden text-xs text-gray-500 mb-0.5">
-                              Supplier
-                            </label>
-                            <input
-                              type="text"
-                              placeholder="Supplier name"
-                              disabled={isDateLocked}
-                              value={entry.supplier}
-                              onChange={(e) => handleFieldChange(id, 'supplier', e.target.value)}
-                              className={INPUT_CLS}
-                            />
-                          </div>
-
-                          <div className="lg:col-span-2">
-                            <label className="block lg:hidden text-xs text-gray-500 mb-0.5">
-                              Price / Unit
-                            </label>
-                            <input
-                              type="text"
-                              inputMode="decimal"
-                              placeholder="0.00"
-                              disabled={isDateLocked}
-                              value={entry.unitPrice}
-                              onChange={(e) => handleFieldChange(id, 'unitPrice', e.target.value)}
-                              className={`${INPUT_CLS} text-right`}
-                            />
-                          </div>
-
-                          <div className="lg:col-span-1">
-                            <label className="block lg:hidden text-xs text-gray-500 mb-0.5">
-                              Qty
-                            </label>
-                            <input
-                              type="text"
-                              inputMode="decimal"
-                              placeholder="0"
-                              disabled={isDateLocked}
-                              value={entry.quantity}
-                              onChange={(e) => handleFieldChange(id, 'quantity', e.target.value)}
-                              className={`${INPUT_CLS} text-right`}
-                            />
-                          </div>
-
-                          <div className="lg:col-span-2">
-                            <label className="block lg:hidden text-xs text-gray-500 mb-0.5">
-                              Total Price
-                            </label>
-                            <input
-                              type="text"
-                              inputMode="decimal"
-                              placeholder="0.00"
-                              disabled={isDateLocked}
-                              value={entry.totalPrice}
-                              onChange={(e) => handleFieldChange(id, 'totalPrice', e.target.value)}
-                              className={`${INPUT_CLS} text-right font-semibold !bg-gray-50 dark:!bg-neutral-800/90`}
-                            />
-                          </div>
-                        </div>
-                      );
-                    })}
+                  {isOpen && categoryItems.map((item) => renderItemRow(item))}
                 </div>
               );
             })}
@@ -267,7 +292,11 @@ export function StockEntryTable({
               Grand Total:
             </span>
             <span className="text-base font-bold text-emerald-600 dark:text-emerald-400">
-              ₹{grandTotal.toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
+              ₹
+              {grandTotal.toLocaleString('en-IN', {
+                minimumFractionDigits: 2,
+                maximumFractionDigits: 2,
+              })}
             </span>
           </div>
 
@@ -276,7 +305,11 @@ export function StockEntryTable({
             disabled={loading || fetchingExisting || isDateLocked}
             className="sm:w-auto w-full px-6 py-2.5 bg-blue-600 text-white rounded-lg text-sm font-semibold hover:bg-blue-700 disabled:bg-gray-400 dark:disabled:bg-neutral-700 transition cursor-pointer"
           >
-            {isDateLocked ? 'Date Locked by Admin' : loading ? 'Saving...' : 'Save & View Report'}
+            {isDateLocked
+              ? 'Date Locked by Admin'
+              : loading
+              ? 'Saving...'
+              : 'Save & View Report'}
           </button>
         </div>
       </form>
