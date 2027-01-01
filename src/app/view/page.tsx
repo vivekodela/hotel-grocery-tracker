@@ -22,12 +22,13 @@ const HEADERS = [
 const formatINR = (val: unknown) =>
   `₹${Number(val || 0).toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
 
-function StockRow({ row, category, isSubItem = false }: { row: any; category?: string; isSubItem?: boolean }) {
+function StockRow({ row, category, isSubItem = false, showDate = false }: { row: any; category?: string; isSubItem?: boolean; showDate?: boolean }) {
   return (
     <tr className={`border-b dark:border-neutral-800 last:border-b-0 text-sm ${isSubItem ? 'bg-gray-50/70 dark:bg-neutral-800/40' : 'hover:bg-gray-50 dark:hover:bg-neutral-800/50'}`}>
       <td className={isSubItem ? 'p-3 pl-8 text-xs text-gray-400' : 'p-3 text-sm font-bold text-purple-600 dark:text-purple-400'}>
         {isSubItem ? '↳' : category}
       </td>
+      {showDate && <td className="p-3 text-xs text-gray-500 dark:text-gray-400 whitespace-nowrap">{row.stock_date}</td>}
       <td className="p-3">
         <span className="font-mono text-xs font-semibold px-2 py-0.5 rounded bg-gray-100 dark:bg-neutral-800 text-gray-700 dark:text-gray-300">
           {row.grocery_items?.item_code || '—'}
@@ -47,7 +48,7 @@ function StockRow({ row, category, isSubItem = false }: { row: any; category?: s
 }
 
 function StockReport() {
-  const { branches, selectedBranch, setSelectedBranch, date, setDate, stockData, loading, noBranchesAssigned, grandTotal } =
+  const { branches, selectedBranch, setSelectedBranch, date, setDate, showFullMonth, setShowFullMonth, stockData, loading, noBranchesAssigned, grandTotal } =
     useViewStockController();
 
   const getCategory = useCallback((row: any) => row.grocery_items?.category || 'General', []);
@@ -104,7 +105,7 @@ function StockReport() {
         </div>
       ) : (
         <>
-          <div className="grid grid-cols-1 md:grid-cols-3 gap-4 mb-6 bg-white dark:bg-neutral-900 border border-transparent dark:border-neutral-800 p-4 rounded-xl shadow">
+          <div className="grid grid-cols-1 md:grid-cols-4 gap-4 mb-6 bg-white dark:bg-neutral-900 border border-transparent dark:border-neutral-800 p-4 rounded-xl shadow">
             <div>
               <label className="block text-xs font-medium text-gray-500 dark:text-gray-400 mb-1">Hotel Branch</label>
               <select value={selectedBranch} onChange={(e) => setSelectedBranch(e.target.value)} className="w-full border border-gray-300 dark:border-neutral-700 rounded-lg p-2.5 bg-white dark:bg-neutral-800 text-gray-900 dark:text-white">
@@ -114,6 +115,23 @@ function StockReport() {
             <div>
               <label className="block text-xs font-medium text-gray-500 dark:text-gray-400 mb-1">Date</label>
               <input type="date" value={date} onChange={(e) => setDate(e.target.value)} className="w-full border border-gray-300 dark:border-neutral-700 rounded-lg p-2.5 bg-white dark:bg-neutral-800 text-gray-900 dark:text-white dark:[color-scheme:dark]" />
+            </div>
+            <div className="flex items-end">
+              <label className="flex w-full items-center justify-between gap-3 rounded-lg border border-gray-200 dark:border-neutral-700 px-3 py-2.5 cursor-pointer">
+                <span className="text-sm font-medium text-gray-700 dark:text-gray-200">Show full month records</span>
+                <span className="relative inline-flex items-center">
+                  <input
+                    type="checkbox"
+                    role="switch"
+                    aria-label="Show full month records"
+                    checked={showFullMonth}
+                    onChange={(e) => setShowFullMonth(e.target.checked)}
+                    className="peer sr-only"
+                  />
+                  <span className="h-6 w-11 rounded-full bg-gray-300 transition-colors peer-checked:bg-blue-600 peer-focus-visible:outline peer-focus-visible:outline-2 peer-focus-visible:outline-offset-2 peer-focus-visible:outline-blue-600 dark:bg-neutral-600" />
+                  <span className="pointer-events-none absolute left-0.5 h-5 w-5 rounded-full bg-white shadow transition-transform peer-checked:translate-x-5" />
+                </span>
+              </label>
             </div>
             <SearchInput
               value={searchQuery}
@@ -136,15 +154,20 @@ function StockReport() {
             <table className="w-full text-left border-collapse">
               <thead className="bg-gray-100 dark:bg-neutral-800 border-b dark:border-neutral-700">
                 <tr>
-                  {HEADERS.map((h) => (
-                    <th key={h.label} className={`p-3 text-xs font-bold uppercase text-gray-700 dark:text-gray-300 ${h.align}`}>{h.label}</th>
+                  {HEADERS.map((h, index) => (
+                    <Fragment key={h.label}>
+                      <th className={`p-3 text-xs font-bold uppercase text-gray-700 dark:text-gray-300 ${h.align}`}>{h.label}</th>
+                      {index === 0 && showFullMonth && (
+                        <th className="p-3 text-xs font-bold uppercase text-gray-700 dark:text-gray-300">Date</th>
+                      )}
+                    </Fragment>
                   ))}
                 </tr>
               </thead>
               <tbody>
                 {loading || groups.length === 0 ? (
                   <tr>
-                    <td colSpan={7} className="p-6 text-center text-gray-500 dark:text-gray-400">
+                    <td colSpan={showFullMonth ? 8 : 7} className="p-6 text-center text-gray-500 dark:text-gray-400">
                       {loading
                         ? 'Loading stock data...'
                         : stockData.length === 0
@@ -154,7 +177,7 @@ function StockReport() {
                   </tr>
                 ) : (
                   groups.map(({ category, items, total }) => {
-                    if (items.length === 1) return <StockRow key={category} row={items[0]} category={category} />;
+                    if (items.length === 1) return <StockRow key={`${category}-${items[0].stock_date}`} row={items[0]} category={category} showDate={showFullMonth} />;
                     const isOpen = isCategoryOpen(category);
                     return (
                       <Fragment key={category}>
@@ -165,13 +188,13 @@ function StockReport() {
                               {category}
                             </span>
                           </td>
-                          <td className="p-3 text-xs text-gray-500 dark:text-gray-400" colSpan={5}>
+                          <td className="p-3 text-xs text-gray-500 dark:text-gray-400" colSpan={showFullMonth ? 6 : 5}>
                             <span className="px-2 py-0.5 rounded-full text-[11px] font-medium bg-purple-50 dark:bg-purple-950/60 text-purple-700 dark:text-purple-300">{items.length} items</span>
                             <span className="ml-2 text-gray-400">{isOpen ? 'Click to collapse' : 'Click to expand'}</span>
                           </td>
                           <td className="p-3 text-right text-sm font-bold text-gray-900 dark:text-white">{formatINR(total)}</td>
                         </tr>
-                        {isOpen && items.map((row, i) => <StockRow key={`${category}-${i}`} row={row} isSubItem />)}
+                        {isOpen && items.map((row, i) => <StockRow key={`${category}-${row.stock_date}-${i}`} row={row} isSubItem showDate={showFullMonth} />)}
                       </Fragment>
                     );
                   })
@@ -180,8 +203,8 @@ function StockReport() {
               {groups.length > 0 && (
                 <tfoot className="bg-gray-50 dark:bg-neutral-800/80 border-t dark:border-neutral-700">
                   <tr>
-                    <td colSpan={6} className="p-3 text-sm font-bold text-gray-700 dark:text-gray-300 text-right">
-                      {isSearching ? 'Filtered Total:' : 'Grand Total:'}
+                    <td colSpan={showFullMonth ? 7 : 6} className="p-3 text-sm font-bold text-gray-700 dark:text-gray-300 text-right">
+                      {isSearching ? 'Filtered Total:' : showFullMonth ? 'Month Total:' : 'Grand Total:'}
                     </td>
                     <td className="p-3 text-right font-bold text-emerald-600 dark:text-emerald-400">{formatINR(filteredTotal)}</td>
                   </tr>

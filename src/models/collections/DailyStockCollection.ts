@@ -76,6 +76,23 @@ export class DailyStockCollection {
     return (data as unknown as DetailedStockRow[]) ?? [];
   }
 
+  static async getDetailedByBranchAndDateRange(
+    branchId: string,
+    startDate: string,
+    endDate: string
+  ): Promise<DetailedStockRow[]> {
+    const { data, error } = await supabase
+      .from(this.table)
+      .select('*, grocery_items(*)')
+      .eq('branch_id', branchId)
+      .gte('stock_date', startDate)
+      .lte('stock_date', endDate)
+      .order('stock_date', { ascending: true });
+
+    if (error) throw new Error(error.message);
+    return (data as unknown as DetailedStockRow[]) ?? [];
+  }
+
 
 
 }

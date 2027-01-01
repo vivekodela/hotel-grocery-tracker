@@ -12,6 +12,7 @@ interface UseCategorySearchOptions<T> {
   getCategory: (item: T) => string;
   getSortLabel: (item: T) => string;
   getSearchText: (item: T) => string;
+  expandAll?: boolean;
 }
 
 export function useCategorySearch<T>({
@@ -19,6 +20,7 @@ export function useCategorySearch<T>({
   getCategory,
   getSortLabel,
   getSearchText,
+  expandAll = false,
 }: UseCategorySearchOptions<T>) {
   const [searchQuery, setSearchQuery] = useState('');
   const [expanded, setExpanded] = useState<Record<string, boolean>>({});
@@ -55,19 +57,25 @@ export function useCategorySearch<T>({
     [groups]
   );
 
-  const allExpanded =
-    multiItemCats.length > 0 && multiItemCats.every((cat) => expanded[cat]);
-
   const isCategoryOpen = (category: string) =>
-    isSearching || !!expanded[category];
+    isSearching || (expanded[category] ?? expandAll);
+
+  const allExpanded =
+    multiItemCats.length > 0 && multiItemCats.every((cat) => isCategoryOpen(cat));
 
   const toggleCategory = (category: string) =>
-    setExpanded((prev) => ({ ...prev, [category]: !prev[category] }));
+    setExpanded((prev) => ({
+      ...prev,
+      [category]: !isCategoryOpen(category),
+    }));
 
-  const toggleAll = () =>
-    setExpanded(
-      allExpanded ? {} : Object.fromEntries(multiItemCats.map((c) => [c, true]))
-    );
+  const toggleAll = () => {
+    const shouldExpand = !allExpanded;
+    setExpanded((prev) => ({
+      ...prev,
+      ...Object.fromEntries(multiItemCats.map((category) => [category, shouldExpand])),
+    }));
+  };
 
   return {
     searchQuery,

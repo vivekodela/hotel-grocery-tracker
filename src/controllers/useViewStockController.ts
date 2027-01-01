@@ -15,6 +15,7 @@ export function useViewStockController() {
   const [branches, setBranches] = useState<Branch[]>([]);
   const [selectedBranch, setSelectedBranch] = useState('');
   const [date, setDate] = useState(searchParams.get('date') || '');
+  const [showFullMonth, setShowFullMonth] = useState(false);
   const [stockData, setStockData] = useState<DetailedStockRow[]>([]);
   const [loading, setLoading] = useState(false);
   const [noBranchesAssigned, setNoBranchesAssigned] = useState(false);
@@ -58,14 +59,20 @@ export function useViewStockController() {
     async function loadStock() {
       setLoading(true);
       try {
-        const rows = await DailyStockCollection.getDetailedByBranchAndDate(selectedBranch, date);
+        const rows = showFullMonth
+          ? await DailyStockCollection.getDetailedByBranchAndDateRange(
+              selectedBranch,
+              `${date.slice(0, 7)}-01`,
+              `${date.slice(0, 7)}-${new Date(Date.UTC(Number(date.slice(0, 4)), Number(date.slice(5, 7)), 0)).getUTCDate().toString().padStart(2, '0')}`
+            )
+          : await DailyStockCollection.getDetailedByBranchAndDate(selectedBranch, date);
         setStockData(rows);
       } finally {
         setLoading(false);
       }
     }
     loadStock();
-  }, [selectedBranch, date]);
+  }, [selectedBranch, date, showFullMonth]);
 
   const grandTotal = useMemo(
     () => stockData.reduce((sum, row) => sum + (Number(row.total_price) || 0), 0),
@@ -78,6 +85,8 @@ export function useViewStockController() {
     setSelectedBranch,
     date,
     setDate,
+    showFullMonth,
+    setShowFullMonth,
     stockData,
     loading,
     noBranchesAssigned,
